@@ -1,11 +1,12 @@
 name: بررسی رابط و هسته مرورگر
 on:
   push:
-    paths: ['apps/shared-ui/**', 'apps/desktop/**', 'packages/**', '.github/workflows/shared-ui.yml']
+    paths: ['apps/shared-ui/**', 'apps/desktop/**', 'apps/android/**', 'packages/**', '.github/workflows/shared-ui.yml']
   pull_request:
-    paths: ['apps/shared-ui/**', 'apps/desktop/**', 'packages/**', '.github/workflows/shared-ui.yml']
+    paths: ['apps/shared-ui/**', 'apps/desktop/**', 'apps/android/**', 'packages/**', '.github/workflows/shared-ui.yml']
 jobs:
-  build:
+  desktop-and-ui:
+    name: ساخت رابط و بررسی پوسته دسکتاپ
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,3 +23,18 @@ jobs:
       - name: ساخت رابط مشترک
         run: npm run build
         working-directory: apps/shared-ui
+
+  android-debug:
+    name: ساخت نسخه آزمایشی Android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: ساخت APK آزمایشی
+        run: gradle --no-daemon -p apps/android assembleDebug
