@@ -15,11 +15,14 @@ type Notice = { id: string; title: string; body: string; category: string; date:
 declare global {
   interface Window {
     cafeBrowser?: {
-      navigate: (url: string) => Promise<void>;
-      goBack: () => Promise<void>;
-      goForward: () => Promise<void>;
-      reload: () => Promise<void>;
-      showBrowser: (visible: boolean) => Promise<void>;
+      createTab: (id: number) => Promise<boolean>;
+      activateTab: (id: number) => Promise<boolean>;
+      closeTab: (id: number) => Promise<boolean>;
+      navigate: (url: string, id: number) => Promise<void>;
+      goBack: (id: number) => Promise<void>;
+      goForward: (id: number) => Promise<void>;
+      reload: (id: number) => Promise<void>;
+      showBrowser: (visible: boolean, id?: number) => Promise<void>;
     };
   }
 }
@@ -214,9 +217,9 @@ export default function App() {
       <div className="window-actions"><span/><span/><span/></div>
     </header>
     <div className="toolbar">
-      <button className="icon-btn" onClick={() => window.cafeBrowser?.goBack()} title="بازگشت"><ArrowRight/></button>
-      <button className="icon-btn" onClick={() => window.cafeBrowser?.goForward()} title="جلو"><ArrowLeft/></button>
-      <button className="icon-btn" onClick={() => window.cafeBrowser?.reload()} title="بارگذاری مجدد"><RotateCw/></button>
+      <button className="icon-btn" onClick={() => window.cafeBrowser?.goBack(active)} title="بازگشت"><ArrowRight/></button>
+      <button className="icon-btn" onClick={() => window.cafeBrowser?.goForward(active)} title="جلو"><ArrowLeft/></button>
+      <button className="icon-btn" onClick={() => window.cafeBrowser?.reload(active)} title="بارگذاری مجدد"><RotateCw/></button>
       <button className="icon-btn" onClick={goHome} title="خانه"><Home/></button>
       <form className="address" onSubmit={e => { e.preventDefault(); void navigate(); }}>
         <ShieldCheck size={17}/><input value={url} onChange={e => setUrl(e.target.value)} placeholder="جستجو یا وارد کردن نشانی وب‌سایت"/>
