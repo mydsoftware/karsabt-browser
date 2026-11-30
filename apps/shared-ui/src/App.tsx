@@ -120,6 +120,15 @@ export default function App() {
   useEffect(() => { localStorage.setItem('karsabt.notices', JSON.stringify(notices)); }, [notices]);
   useEffect(() => { localStorage.setItem('karsabt.history', JSON.stringify(history.slice(0, 1000))); }, [history]);
   useEffect(() => {
+    const receiveHistory = (event: Event) => {
+      const entry = (event as CustomEvent<{ url: string; title: string; visitedAt: string }>).detail;
+      if (!entry?.url || !/^https?:/i.test(entry.url)) return;
+      setHistory(old => [{ id: crypto.randomUUID(), ...entry }, ...old.filter(item => item.url !== entry.url)].slice(0, 1000));
+    };
+    window.addEventListener('karsabt-history', receiveHistory);
+    return () => window.removeEventListener('karsabt-history', receiveHistory);
+  }, []);
+  useEffect(() => {
     const receive = (event: Event) => {
       const item = (event as CustomEvent<DownloadEntry>).detail;
       if (!item?.id) return;
@@ -156,7 +165,6 @@ export default function App() {
         : `https://www.google.com/search?q=${encodeURIComponent(target)}`;
     }
     setUrl(target);
-    setHistory(old => [{ id: crypto.randomUUID(), url: target, title: new URL(target).hostname, visitedAt: new Date().toISOString() }, ...old.filter(item => item.url !== target)].slice(0, 1000));
     setTabs(old => old.map(t => t.id === tabId ? { ...t, url: target, title: new URL(target).hostname } : t));
     await window.cafeBrowser?.navigate(target, tabId);
     await window.cafeBrowser?.showBrowser(true, tabId);
