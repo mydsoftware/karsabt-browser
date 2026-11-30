@@ -168,11 +168,12 @@ ipcMain.handle('browser:reload', (event, id) => {
   if (!trustedUi(event)) return;
   browserTabs.get(String(id ?? activeTabId))?.webContents.reload();
 });
-ipcMain.handle('browser:download-open', async (event, id) => {
+ipcMain.handle('browser:download-open', async (event, id, savedPath) => {
   if (!trustedUi(event)) return;
   const item = activeDownloads.get(String(id));
-  if (!item || item.getState() !== 'completed') return;
-  return shell.openPath(item.getSavePath());
+  const targetPath = item?.getState() === 'completed' ? item.getSavePath() : String(savedPath || '');
+  if (!targetPath || !path.isAbsolute(targetPath) || !fs.existsSync(targetPath)) return 'فایل در مسیر ذخیره‌شده پیدا نشد';
+  return shell.openPath(targetPath);
 });
 ipcMain.handle('browser:download-cancel', (event, id) => {
   if (!trustedUi(event)) return;
