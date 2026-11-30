@@ -30,6 +30,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: نصب وابستگی‌های رابط
+        run: npm install
+        working-directory: apps/shared-ui
+      - name: ساخت رابط مشترک
+        run: npm run build
+        working-directory: apps/shared-ui
+      - name: انتقال رابط کامل به دارایی‌های Android
+        run: node sync-web-assets.mjs
+        working-directory: apps/android
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
