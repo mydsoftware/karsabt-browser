@@ -6,8 +6,9 @@
   "scripts": {
     "dev": "electron .",
     "start": "electron .",
-    "pack": "electron-builder --dir",
-    "dist": "electron-builder"
+    "pack": "npm run prepare && electron-builder --dir",
+    "dist": "npm run prepare && electron-builder",
+    "prepare": "node scripts/copy-ui.cjs"
   },
   "devDependencies": {
     "electron": "^35.0.0",
@@ -16,9 +17,22 @@
   "build": {
     "appId": "ir.karsabt.browser",
     "productName": "Karsabt Browser",
-    "files": ["src/**/*", "../../apps/shared-ui/dist/**/*"],
-    "directories": {"output": "release"},
-    "win": {"target": ["nsis"]},
-    "linux": {"target": ["AppImage"]}
+    "files": [
+      "src/**/*",
+      "ui/**/*"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ]
+    }
   }
 }
