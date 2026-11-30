@@ -7,7 +7,6 @@ let win;
 const browserTabs = new Map();
 const activeDownloads = new Map();
 const activeDownloadProfiles = new Map();
-let downloadListenerAttached = false;
 let activeTabId = null;
 let activeProfileId = 'default';
 let browserProfiles = [{ id: 'default', name: 'پروفایل اصلی', createdAt: new Date().toISOString() }];
@@ -138,7 +137,7 @@ function closeBrowserTab(id) {
     const expiredPartition = privateSessionPartition;
     privateSessionPartition = null;
     const expiredSession = session.fromPartition(expiredPartition);
-    void Promise.allSettled([expiredSession.clearStorageData(), expiredSession.clearCache()]);
+    void Promise.allSettled([expiredSession.clearStorageData(), expiredSession.clearCache(), expiredSession.clearAuthCache()]);
   }
   if (activeTabId === key) activeTabId = null;
 }
