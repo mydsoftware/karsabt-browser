@@ -27,7 +27,7 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1440, height: 920, minWidth: 900, minHeight: 650,
     backgroundColor: '#f5f8fb',
-    title: 'مرورگر کافی‌نت',
+    title: 'Karsabt Browser',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
