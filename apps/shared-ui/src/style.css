@@ -3,3 +3,16 @@
 
 /* تاریخچه بازدیدها */
 .history-list{display:flex;flex-direction:column;gap:8px;margin-top:18px}.history-item{display:flex;align-items:center;gap:14px;padding:14px 16px;background:#fff;border:1px solid #e7edf3;border-radius:14px}.history-icon{width:40px;height:40px;border-radius:12px;background:#eef6fa;color:#2786a4;display:grid;place-items:center;flex:none}.history-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:5px}.history-copy b{font-size:14px;color:#203346}.history-copy small{font-size:12px;color:#8291a1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.history-item .text-btn{white-space:nowrap}.history-item .icon-btn{flex:none}@media(max-width:700px){.history-item{gap:8px;padding:10px}.history-icon{width:34px;height:34px}.history-item .text-btn{font-size:11px}}
+
+
+/* مدیریت دانلودها */
+.download-list{display:flex;flex-direction:column;gap:9px;margin-top:18px}
+.download-item{display:flex;align-items:center;gap:14px;padding:15px;background:#fff;border:1px solid #e5edf1;border-radius:13px}
+.download-icon{width:42px;height:42px;display:grid;place-items:center;flex:none;border-radius:12px;background:#edf5f5;color:#168b8d}
+.download-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:6px}
+.download-copy b{font-size:13px;color:#29485d}
+.download-copy small{font-size:10px;color:#8294a0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.download-progress{height:6px;border-radius:10px;background:#e9eff2;overflow:hidden}
+.download-progress span{display:block;height:100%;border-radius:10px;background:#168b8d;transition:width .2s}
+.download-item .text-btn{white-space:nowrap}
+@media(max-width:700px){.download-item{gap:8px;padding:10px}.download-icon{width:34px;height:34px}.download-item .text-btn{font-size:10px}}
