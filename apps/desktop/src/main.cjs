@@ -2,25 +2,78 @@ const { app, BrowserWindow, WebContentsView, ipcMain, session } = require('elect
 const path = require('node:path');
 
 let win;
-let browserView;
-let browserVisible = false;
+const browserTabs = new Map();
+let activeTabId = null;
 
 function browserBounds() {
   const [width, height] = win.getContentSize();
   return { x: 206, y: 120, width: Math.max(320, width - 206), height: Math.max(240, height - 148) };
 }
 function updateBrowserBounds() {
-  if (browserView && browserVisible && win && !win.isDestroyed()) browserView.setBounds(browserBounds());
+  const view = browserTabs.get(activeTabId);
+  if (view && win && !win.isDestroyed()) view.setBounds(browserBounds());
 }
 function normalizeUrl(raw) {
   const value = String(raw || '').trim();
   if (!value) throw new Error('نشانی خالی است');
-  const candidate = /^[a-zA-Z][a-zA-Z\d+.-]*:/.test(value)
+  const candidate = /^[a-zA-Z][a-zA-Z\\d+.-]*:/.test(value)
     ? value
     : (value.includes('.') && !value.includes(' ') ? `https://${value}` : `https://www.google.com/search?q=${encodeURIComponent(value)}`);
   const parsed = new URL(candidate);
   if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('فقط HTTP و HTTPS مجاز است');
   return parsed.toString();
+}
+function createBrowserTab(id) {
+  const key = String(id);
+  if (browserTabs.has(key)) return browserTabs.get(key);
+  const view = new WebContentsView({
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      partition: 'persist:karsabt-default'
+    }
+  });
+  win.contentView.addChildView(view);
+  view.setBounds(browserBounds());
+  view.setVisible(false);
+  view.webContents.on('will-navigate', (event, target) => {
+    try {
+      const parsed = new URL(target);
+      if (!['http:', 'https:'].includes(parsed.protocol)) event.preventDefault();
+    } catch { event.preventDefault(); }
+  });
+  view.webContents.setWindowOpenHandler(({ url }) => {
+    try {
+      const parsed = new URL(url);
+      if (['http:', 'https:'].includes(parsed.protocol)) view.webContents.loadURL(parsed.toString());
+    } catch { /* ignore invalid URL */ }
+    return { action: 'deny' };
+  });
+  browserTabs.set(key, view);
+  return view;
+}
+function activateBrowserTab(id) {
+  const key = String(id);
+  if (activeTabId && browserTabs.has(activeTabId)) browserTabs.get(activeTabId).setVisible(false);
+  activeTabId = key;
+  const view = browserTabs.get(key);
+  if (view) {
+    view.setVisible(true);
+    updateBrowserBounds();
+  }
+}
+function closeBrowserTab(id) {
+  const key = String(id);
+  const view = browserTabs.get(key);
+  if (!view) return;
+  if (win && !win.isDestroyed()) win.contentView.removeChildView(view);
+  view.webContents.close();
+  browserTabs.delete(key);
+  if (activeTabId === key) activeTabId = null;
+}
+function trustedUi(event) {
+  return Boolean(win && !win.isDestroyed() && event.sender === win.webContents);
 }
 
 function createWindow() {
@@ -35,55 +88,57 @@ function createWindow() {
       sandbox: true
     }
   });
-
-  browserView = new WebContentsView({
-    webPreferences: {
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      partition: 'persist:cafebrowser-default'
-    }
-  });
-  win.contentView.addChildView(browserView);
-  browserView.setBounds({ x: 206, y: 120, width: 1, height: 1 });
-  browserView.setVisible(false);
-
-  browserView.webContents.on('will-navigate', (event, target) => {
-    try {
-      const parsed = new URL(target);
-      if (!['http:', 'https:'].includes(parsed.protocol)) event.preventDefault();
-    } catch { event.preventDefault(); }
-  });
-  browserView.webContents.setWindowOpenHandler(({ url }) => {
-    try {
-      const parsed = new URL(url);
-      if (['http:', 'https:'].includes(parsed.protocol)) browserView.webContents.loadURL(parsed.toString());
-    } catch { /* ignore invalid URL */ }
-    return { action: 'deny' };
-  });
-
   const devUrl = process.env.CAFEBROWSER_UI_URL;
   if (devUrl) win.loadURL(devUrl);
   else win.loadFile(path.join(__dirname, '../../shared-ui/dist/index.html'));
-
   win.on('resize', updateBrowserBounds);
-  win.on('closed', () => { win = null; browserView = null; });
+  win.on('closed', () => {
+    for (const [id] of browserTabs) closeBrowserTab(id);
+    win = null;
+  });
 }
 
-ipcMain.handle('browser:navigate', async (_event, raw) => {
-  const url = normalizeUrl(raw);
-  browserVisible = true;
-  browserView.setVisible(true);
-  updateBrowserBounds();
-  await browserView.webContents.loadURL(url);
+ipcMain.handle('browser:tab-create', (event, id) => {
+  if (!trustedUi(event)) return false;
+  createBrowserTab(id);
+  return true;
 });
-ipcMain.handle('browser:back', () => { if (browserView.webContents.canGoBack()) browserView.webContents.goBack(); });
-ipcMain.handle('browser:forward', () => { if (browserView.webContents.canGoForward()) browserView.webContents.goForward(); });
-ipcMain.handle('browser:reload', () => browserView.webContents.reload());
-ipcMain.handle('browser:show', (_event, visible) => {
-  browserVisible = Boolean(visible);
-  browserView.setVisible(browserVisible);
-  updateBrowserBounds();
+ipcMain.handle('browser:tab-activate', (event, id) => {
+  if (!trustedUi(event)) return false;
+  activateBrowserTab(id);
+  return true;
+});
+ipcMain.handle('browser:tab-close', (event, id) => {
+  if (!trustedUi(event)) return false;
+  closeBrowserTab(id);
+  return true;
+});
+ipcMain.handle('browser:navigate', async (event, raw, id) => {
+  if (!trustedUi(event)) throw new Error('درخواست غیرمجاز');
+  const key = String(id ?? activeTabId ?? '1');
+  const url = normalizeUrl(raw);
+  const view = createBrowserTab(key);
+  activateBrowserTab(key);
+  await view.webContents.loadURL(url);
+});
+ipcMain.handle('browser:back', (event, id) => {
+  if (!trustedUi(event)) return;
+  const view = browserTabs.get(String(id ?? activeTabId));
+  if (view?.webContents.canGoBack()) view.webContents.goBack();
+});
+ipcMain.handle('browser:forward', (event, id) => {
+  if (!trustedUi(event)) return;
+  const view = browserTabs.get(String(id ?? activeTabId));
+  if (view?.webContents.canGoForward()) view.webContents.goForward();
+});
+ipcMain.handle('browser:reload', (event, id) => {
+  if (!trustedUi(event)) return;
+  browserTabs.get(String(id ?? activeTabId))?.webContents.reload();
+});
+ipcMain.handle('browser:show', (event, visible, id) => {
+  if (!trustedUi(event)) return;
+  if (visible && id !== undefined) activateBrowserTab(id);
+  else if (!visible && activeTabId && browserTabs.has(activeTabId)) browserTabs.get(activeTabId).setVisible(false);
 });
 
 app.whenReady().then(() => {
