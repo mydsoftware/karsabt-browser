@@ -200,6 +200,18 @@ class MainActivity : Activity() {
         startActivity(android.content.Intent(this, target))
     }
 
+    private fun launchProfileCleanup(slot: Int) {
+        val target = when (slot) {
+            1 -> Profile1Activity::class.java
+            2 -> Profile2Activity::class.java
+            3 -> Profile3Activity::class.java
+            4 -> Profile4Activity::class.java
+            else -> return
+        }
+        val intent = android.content.Intent(this, target).setAction(IsolatedProfileActivity.ACTION_CLEAR_PROFILE)
+        startActivity(intent)
+    }
+
     inner class CafeBridge {
 
         @JavascriptInterface fun listProfiles(): String = profilesPayload().toString()
@@ -223,6 +235,27 @@ class MainActivity : Activity() {
             if (slot !in 1..4) return JSONObject().put("error", "شناسه پروفایل نامعتبر است").toString()
             profilePreferences().edit().putString("active", id).apply()
             runOnUiThread { launchProfile(slot) }
+            return profilesPayload().toString()
+        }
+
+        @JavascriptInterface fun deleteProfile(id: String): String {
+            val entries = profileEntries()
+            val profile = entries.firstOrNull { it.optString("id") == id }
+                ?: return JSONObject().put("error", "پروفایل پیدا نشد").toString()
+            val slot = profile.optInt("slot", 0)
+            if (slot !in 1..4) return JSONObject().put("error", "شناسه پروفایل نامعتبر است").toString()
+            entries.removeAll { it.optString("id") == id }
+            val oldActive = profilePreferences().getString("active", "") ?: ""
+            val nextActive = if (oldActive == id) entries.firstOrNull()?.optString("id").orEmpty() else oldActive
+            saveProfileEntries(entries)
+            profilePreferences().edit().putString("active", nextActive).apply()
+            runOnUiThread {
+                launchProfileCleanup(slot)
+                if (oldActive == id && nextActive.isNotBlank()) {
+                    val next = entries.firstOrNull { it.optString("id") == nextActive }
+                    if (next != null) launchProfile(next.optInt("slot", 0))
+                }
+            }
             return profilesPayload().toString()
         }
 
