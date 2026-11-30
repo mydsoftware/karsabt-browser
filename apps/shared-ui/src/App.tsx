@@ -227,7 +227,7 @@ export default function App() {
   }
 
   function addPrivateTab() {
-    if (!window.cafeBrowser?.createTab) return;
+    if (!window.cafeBrowser?.listProfiles || !window.cafeBrowser?.createTab) return;
     void window.cafeBrowser.showBrowser(false);
     const id = Math.max(...tabs.map(t => t.id)) + 1;
     void window.cafeBrowser.createTab(id, true);
@@ -320,7 +320,7 @@ export default function App() {
           {t.isPrivate ? '◉ ' : ''}{t.title.length > 22 ? t.title.slice(0, 22) + '…' : t.title}
           <span role="button" aria-label="بستن تب" onClick={e => { e.stopPropagation(); closeTab(t.id); }}>×</span>
         </button>)}
-        <button className="icon-btn private-tab-add" onClick={addPrivateTab} aria-label="تب ناشناس جدید" title="تب ناشناس جدید"><EyeOff size={16}/></button>
+        {window.cafeBrowser?.listProfiles && <button className="icon-btn private-tab-add" onClick={addPrivateTab} aria-label="تب ناشناس جدید" title="تب ناشناس جدید"><EyeOff size={16}/></button>}
         <button className="icon-btn" onClick={addTab} aria-label="تب جدید" title="تب جدید"><Plus size={17}/></button>
       </div>
       <div className="window-actions"><span/><span/><span/></div>
