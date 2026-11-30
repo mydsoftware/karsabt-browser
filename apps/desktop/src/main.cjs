@@ -6,6 +6,7 @@ const fs = require('node:fs');
 let win;
 const browserTabs = new Map();
 const activeDownloads = new Map();
+const activeDownloadProfiles = new Map();
 let downloadListenerAttached = false;
 let activeTabId = null;
 let activeProfileId = 'default';
@@ -34,16 +35,17 @@ function attachDownloadListener(browserSession) {
   browserSession.on('will-download', (_event, item) => {
     const downloadId = randomUUID();
     activeDownloads.set(downloadId, item);
+    activeDownloadProfiles.set(downloadId, owningProfileId);
     item.setSaveDialogOptions({ title: 'ذخیره فایل دانلودی', buttonLabel: 'ذخیره', defaultPath: item.getFilename() });
     const publish = (state) => {
-      if (!win || win.isDestroyed()) return;
+      if (!win || win.isDestroyed() || activeProfileId !== owningProfileId) return;
       win.webContents.send('browser:download', { id: downloadId, url: item.getURL(), filename: item.getFilename(), state,
         receivedBytes: item.getReceivedBytes(), totalBytes: item.getTotalBytes(), savePath: item.getSavePath(),
         startedAt: new Date().toISOString(), profileId: owningProfileId });
     };
     publish('progressing');
     item.on('updated', (_updateEvent, state) => publish(state === 'interrupted' ? 'interrupted' : 'progressing'));
-    item.once('done', (_doneEvent, state) => { publish(state); if (state !== 'completed') activeDownloads.delete(downloadId); });
+    item.once('done', (_doneEvent, state) => { publish(state); if (state !== 'completed') { activeDownloads.delete(downloadId); activeDownloadProfiles.delete(downloadId); } });
   });
 }
 
@@ -124,6 +126,9 @@ function closeBrowserTab(id) {
 }
 function switchActiveProfile(profileId) {
   if (!browserProfiles.some(profile => profile.id === profileId)) throw new Error('پروفایل معتبر نیست');
+  for (const [downloadId, item] of activeDownloads) {
+    if (activeDownloadProfiles.get(downloadId) === activeProfileId && item.getState() === 'progressing') item.cancel();
+  }
   for (const id of [...browserTabs.keys()]) closeBrowserTab(id);
   activeProfileId = profileId;
   saveProfiles();
