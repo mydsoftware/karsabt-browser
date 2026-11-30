@@ -74,8 +74,8 @@ class MainActivity : Activity() {
                     "showBrowser: (v,id) => Promise.resolve(AndroidCafeBrowser.showBrowser(v,id === undefined ? '' : String(id)))," +
                     "openPrivateBrowser: () => Promise.resolve(AndroidCafeBrowser.openPrivateBrowser())," +
                     "listProfiles: () => Promise.resolve(JSON.parse(AndroidCafeBrowser.listProfiles()))," +
-                    "createProfile: (name) => Promise.resolve(JSON.parse(AndroidCafeBrowser.createProfile(String(name))))," +
-                    "switchProfile: (id) => Promise.resolve(JSON.parse(AndroidCafeBrowser.switchProfile(String(id))))" +
+                    "createProfile: (name) => { const p = JSON.parse(AndroidCafeBrowser.createProfile(String(name))); return Promise.resolve(p.error ? null : p); }," +
+                    "switchProfile: (id) => { const p = JSON.parse(AndroidCafeBrowser.switchProfile(String(id))); return Promise.resolve(p.error ? null : p); }" +
                     "};", null
                 )
             }
