@@ -2,12 +2,12 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   ArrowRight, ArrowLeft, RotateCw, Home, Search, Plus, Grid2X2, BriefcaseBusiness, History,
   FileText, Users, Settings, ShieldCheck, Sparkles, Download, Printer, Clock3,
-  Bell, Bookmark, CalendarDays, GraduationCap, Landmark, Car, Stethoscope,
+  Bell, Bookmark, CalendarDays, GraduationCap, Landmark, Car, Stethoscope, EyeOff,
   Building2, ExternalLink, Pencil, Trash2, Check, X, ChevronDown, ChevronUp,
   Wifi, CircleAlert, Pin, FolderPlus, SlidersHorizontal
 } from 'lucide-react';
 
-type Tab = { id: number; title: string; url: string };
+type Tab = { id: number; title: string; url: string; isPrivate?: boolean };
 type BrowserProfile = { id: string; name: string; createdAt: string };
 type BookmarkItem = { id: string; title: string; url: string; description?: string; pinned?: boolean };
 type BookmarkGroup = { id: string; title: string; icon: string; items: BookmarkItem[] };
@@ -21,7 +21,7 @@ declare global {
       listProfiles?: () => Promise<{ activeProfileId: string; profiles: BrowserProfile[] } | null>;
       createProfile?: (name: string) => Promise<BrowserProfile | null>;
       switchProfile?: (id: string) => Promise<{ activeProfileId: string; profiles: BrowserProfile[] } | null>;
-      createTab: (id: number) => Promise<boolean>;
+      createTab: (id: number, isPrivate?: boolean) => Promise<boolean>;
       activateTab: (id: number) => Promise<boolean>;
       closeTab: (id: number) => Promise<boolean>;
       navigate: (url: string, id: number) => Promise<void>;
@@ -221,8 +221,17 @@ export default function App() {
   function addTab() {
     void window.cafeBrowser?.showBrowser(false);
     const id = Math.max(...tabs.map(t => t.id)) + 1;
-    void window.cafeBrowser?.createTab(id);
+    void window.cafeBrowser?.createTab(id, false);
     setTabs([...tabs, { id, title: 'تب جدید', url: '' }]);
+    setActive(id); setUrl(''); setSection('home');
+  }
+
+  function addPrivateTab() {
+    if (!window.cafeBrowser?.createTab) return;
+    void window.cafeBrowser.showBrowser(false);
+    const id = Math.max(...tabs.map(t => t.id)) + 1;
+    void window.cafeBrowser.createTab(id, true);
+    setTabs(old => [...old, { id, title: 'تب ناشناس', url: '', isPrivate: true }]);
     setActive(id); setUrl(''); setSection('home');
   }
 
@@ -308,10 +317,11 @@ export default function App() {
         {tabs.map(t => <button key={t.id} className={`tab ${active === t.id ? 'selected' : ''}`} onClick={() => {
           setActive(t.id); setUrl(t.url); void window.cafeBrowser?.activateTab(t.id); if (t.url) void navigate(t.url, t.id); else { void window.cafeBrowser?.showBrowser(false, t.id); setSection('home'); }
         }}>
-          {t.title.length > 22 ? t.title.slice(0, 22) + '…' : t.title}
+          {t.isPrivate ? '◉ ' : ''}{t.title.length > 22 ? t.title.slice(0, 22) + '…' : t.title}
           <span role="button" aria-label="بستن تب" onClick={e => { e.stopPropagation(); closeTab(t.id); }}>×</span>
         </button>)}
-        <button className="icon-btn" onClick={addTab} aria-label="تب جدید"><Plus size={17}/></button>
+        <button className="icon-btn private-tab-add" onClick={addPrivateTab} aria-label="تب ناشناس جدید" title="تب ناشناس جدید"><EyeOff size={16}/></button>
+        <button className="icon-btn" onClick={addTab} aria-label="تب جدید" title="تب جدید"><Plus size={17}/></button>
       </div>
       <div className="window-actions"><span/><span/><span/></div>
     </header>
