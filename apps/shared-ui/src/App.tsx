@@ -173,10 +173,15 @@ export default function App() {
     let target = bookmarkUrl.trim();
     if (!/^https?:\/\//i.test(target)) target = 'https://' + target;
     if (editingBookmark) {
-      setGroups(old => old.map(g => g.id === editingBookmark.groupId ? {
-        ...g,
-        items: g.items.map(b => b.id === editingBookmark.bookmarkId ? { ...b, title: bookmarkTitle.trim(), url: target } : b)
-      } : g));
+      const original = groups.find(g => g.id === editingBookmark.groupId)?.items.find(b => b.id === editingBookmark.bookmarkId);
+      setGroups(old => old.map(g => {
+        if (g.id === editingBookmark.groupId && g.id === bookmarkGroup) {
+          return { ...g, items: g.items.map(b => b.id === editingBookmark.bookmarkId ? { ...b, title: bookmarkTitle.trim(), url: target } : b) };
+        }
+        if (g.id === editingBookmark.groupId) return { ...g, items: g.items.filter(b => b.id !== editingBookmark.bookmarkId) };
+        if (g.id === bookmarkGroup && original) return { ...g, items: [...g.items, { ...original, title: bookmarkTitle.trim(), url: target }] };
+        return g;
+      }));
     } else {
       setGroups(old => old.map(g => g.id === bookmarkGroup ? {
         ...g, items: [...g.items, { id: crypto.randomUUID(), title: bookmarkTitle.trim(), url: target }]
