@@ -1,7 +1,17 @@
-import { useState } from 'react';
-import { ArrowRight, ArrowLeft, RotateCw, Home, Search, Plus, Grid2X2, BriefcaseBusiness, FileText, Users, Settings, ShieldCheck, Sparkles, Download, Printer, Clock3 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowRight, ArrowLeft, RotateCw, Home, Search, Plus, Grid2X2, BriefcaseBusiness,
+  FileText, Users, Settings, ShieldCheck, Sparkles, Download, Printer, Clock3,
+  Bell, Bookmark, CalendarDays, GraduationCap, Landmark, Car, Stethoscope,
+  Building2, ExternalLink, Pencil, Trash2, Check, X, ChevronDown, ChevronUp,
+  Wifi, CircleAlert, Pin, FolderPlus, SlidersHorizontal
+} from 'lucide-react';
 
 type Tab = { id: number; title: string; url: string };
+type BookmarkItem = { id: string; title: string; url: string; description?: string; pinned?: boolean };
+type BookmarkGroup = { id: string; title: string; icon: string; items: BookmarkItem[] };
+type Notice = { id: string; title: string; body: string; category: string; date: string; read: boolean; priority: 'normal' | 'high' };
+
 declare global {
   interface Window {
     cafeBrowser?: {
@@ -14,48 +24,128 @@ declare global {
   }
 }
 
-const shortcuts = [
-  ['ثبت شرکت‌ها', 'ثبت و تغییرات شرکت'],
-  ['درگاه ملی مجوزها', 'پروانه کسب و مجوزها'],
-  ['تأمین اجتماعی', 'خدمات بیمه‌ای'],
-  ['امور مالیاتی', 'خدمات مالیاتی'],
-  ['سامانه ثنا', 'خدمات قضایی'],
-  ['خدمات خودرو', 'پیگیری امور خودرو']
+const defaultGroups: BookmarkGroup[] = [
+  { id: 'registration', title: 'ثبت‌نام آزمون‌ها و آموزش', icon: 'graduation', items: [
+    { id: 'sanjesh', title: 'سازمان سنجش', url: 'https://www.sanjesh.org', description: 'آزمون‌ها و پذیرش دانشجو', pinned: true },
+    { id: 'azmoon', title: 'مرکز آزمون دانشگاه آزاد', url: 'https://azmoon.org', description: 'آزمون و پذیرش دانشگاه آزاد' }
+  ]},
+  { id: 'appointments', title: 'نوبت‌دهی اینترنتی', icon: 'calendar', items: [
+    { id: 'mygov', title: 'پنجره ملی خدمات دولت', url: 'https://my.gov.ir', description: 'دسترسی به خدمات یکپارچه دولت', pinned: true },
+    { id: 'nobat', title: 'سامانه‌های نوبت‌دهی', url: 'https://my.gov.ir', description: 'برای افزودن سامانه‌های پرکاربرد خودتان ویرایش کنید' }
+  ]},
+  { id: 'government', title: 'خدمات دولتی و اداری', icon: 'landmark', items: [
+    { id: 'mygov2', title: 'پنجره ملی خدمات دولت', url: 'https://my.gov.ir', description: 'خدمات الکترونیکی دولت' },
+    { id: 'mojavez', title: 'درگاه ملی مجوزها', url: 'https://mojavez.ir', description: 'درخواست و پیگیری مجوزها', pinned: true }
+  ]},
+  { id: 'business', title: 'کسب‌وکار، ثبت و مالیات', icon: 'business', items: [
+    { id: 'ssaa', title: 'سازمان ثبت اسناد و املاک', url: 'https://ssaa.ir', description: 'خدمات ثبتی' },
+    { id: 'tax', title: 'سازمان امور مالیاتی', url: 'https://tax.gov.ir', description: 'خدمات و پرونده مالیاتی', pinned: true },
+    { id: 'tamin', title: 'تأمین اجتماعی', url: 'https://tamin.ir', description: 'خدمات بیمه‌ای' }
+  ]},
+  { id: 'legal', title: 'خدمات قضایی', icon: 'file', items: [
+    { id: 'adliran', title: 'درگاه خدمات الکترونیک قضایی', url: 'https://adliran.ir', description: 'خدمات قضایی و ثنا' }
+  ]},
+  { id: 'transport', title: 'خودرو و راهور', icon: 'car', items: [
+    { id: 'rahvar', title: 'پلیس راهور', url: 'https://rahvar120.ir', description: 'خدمات راهنمایی و رانندگی' }
+  ]}
 ];
+
+const iconFor = (name: string) => {
+  const props = { size: 18, strokeWidth: 1.8 };
+  switch (name) {
+    case 'graduation': return <GraduationCap {...props}/>;
+    case 'calendar': return <CalendarDays {...props}/>;
+    case 'landmark': return <Landmark {...props}/>;
+    case 'business': return <Building2 {...props}/>;
+    case 'car': return <Car {...props}/>;
+    case 'health': return <Stethoscope {...props}/>;
+    default: return <FileText {...props}/>;
+  }
+};
+
+function readStoredGroups(): BookmarkGroup[] {
+  try {
+    const raw = localStorage.getItem('karsabt.bookmarkGroups');
+    if (raw) return JSON.parse(raw) as BookmarkGroup[];
+  } catch { /* use built-in defaults */ }
+  return defaultGroups;
+}
+
+function readStoredNotices(): Notice[] {
+  try {
+    const raw = localStorage.getItem('karsabt.notices');
+    if (raw) return JSON.parse(raw) as Notice[];
+  } catch { /* use empty state */ }
+  return [];
+}
 
 export default function App() {
   const [url, setUrl] = useState('');
   const [tabs, setTabs] = useState<Tab[]>([{ id: 1, title: 'صفحه اصلی', url: '' }]);
   const [active, setActive] = useState(1);
   const [section, setSection] = useState('home');
+  const [groups, setGroups] = useState<BookmarkGroup[]>(readStoredGroups);
+  const [notices, setNotices] = useState<Notice[]>(readStoredNotices);
+  const [query, setQuery] = useState('');
+  const [collapsed, setCollapsed] = useState<string[]>([]);
+  const [noticeFilter, setNoticeFilter] = useState('all');
+  const [showBookmarkForm, setShowBookmarkForm] = useState(false);
+  const [bookmarkTitle, setBookmarkTitle] = useState('');
+  const [bookmarkUrl, setBookmarkUrl] = useState('');
+  const [bookmarkGroup, setBookmarkGroup] = useState(defaultGroups[0].id);
+  const [showGroupForm, setShowGroupForm] = useState(false);
+  const [groupTitle, setGroupTitle] = useState('');
+  const [noticeTitle, setNoticeTitle] = useState('');
+  const [noticeBody, setNoticeBody] = useState('');
+  const [showNoticeForm, setShowNoticeForm] = useState(false);
+  const [noticeSearch, setNoticeSearch] = useState('');
+
+  useEffect(() => { localStorage.setItem('karsabt.bookmarkGroups', JSON.stringify(groups)); }, [groups]);
+  useEffect(() => { localStorage.setItem('karsabt.notices', JSON.stringify(notices)); }, [notices]);
+
+  const unreadCount = notices.filter(n => !n.read).length;
+  const allBookmarks = groups.flatMap(g => g.items);
+  const filteredGroups = useMemo(() => groups.map(g => ({
+    ...g, items: g.items.filter(b => !query || (b.title + ' ' + (b.description || '') + ' ' + b.url).toLowerCase().includes(query.toLowerCase()))
+  })).filter(g => g.items.length > 0 || !query), [groups, query]);
+  const filteredNotices = notices.filter(n =>
+    (noticeFilter === 'all' || (noticeFilter === 'unread' ? !n.read : n.priority === 'high')) &&
+    (!noticeSearch || (n.title + ' ' + n.body + ' ' + n.category).includes(noticeSearch))
+  );
+
   const sectionTitles: Record<string, string> = {
     services: 'خدمات کافی‌نت', customers: 'مدیریت مشتریان', orders: 'مدیریت سفارش‌ها',
-    documents: 'مدیریت اسناد', assistant: 'دستیار هوشمند', settings: 'تنظیمات'
+    documents: 'مدیریت اسناد', assistant: 'دستیار هوشمند', settings: 'تنظیمات',
+    notices: 'مرکز اعلان‌ها', bookmarks: 'مدیریت بوکمارک‌ها'
   };
 
   async function navigate(value = url) {
-    const targetInput = value.trim();
-    if (!targetInput) return;
-    let target = targetInput;
-    if (!/^[a-zA-Z][a-zA-Z\d+.-]*:/.test(target)) {
+    const input = value.trim();
+    if (!input) return;
+    let target = input;
+    if (!/^[a-zA-Z][a-zA-Z\\d+.-]*:/.test(target)) {
       target = target.includes('.') && !target.includes(' ')
         ? `https://${target}`
         : `https://www.google.com/search?q=${encodeURIComponent(target)}`;
     }
     setUrl(target);
-    setTabs(old => old.map(t => t.id === active ? { ...t, url: target, title: target } : t));
+    setTabs(old => old.map(t => t.id === active ? { ...t, url: target, title: new URL(target).hostname } : t));
     await window.cafeBrowser?.navigate(target);
     await window.cafeBrowser?.showBrowser(true);
     setSection('browser');
   }
 
+  function goHome() {
+    void window.cafeBrowser?.showBrowser(false);
+    setSection('home');
+    setUrl('');
+  }
+
   function addTab() {
-    window.cafeBrowser?.showBrowser(false);
+    void window.cafeBrowser?.showBrowser(false);
     const id = Math.max(...tabs.map(t => t.id)) + 1;
     setTabs([...tabs, { id, title: 'تب جدید', url: '' }]);
-    setActive(id);
-    setUrl('');
-    setSection('home');
+    setActive(id); setUrl(''); setSection('home');
   }
 
   function closeTab(id: number) {
@@ -64,21 +154,57 @@ export default function App() {
     setTabs(next);
     if (active === id) {
       const replacement = next[0];
-      setActive(replacement.id);
-      setUrl(replacement.url);
-      setSection(replacement.url ? 'browser' : 'home');
+      setActive(replacement.id); setUrl(replacement.url);
       if (replacement.url) void navigate(replacement.url);
-      else void window.cafeBrowser?.showBrowser(false);
+      else goHome();
     }
   }
 
-  return <div className="app-shell">
+  function addBookmark(e: React.FormEvent) {
+    e.preventDefault();
+    if (!bookmarkTitle.trim() || !bookmarkUrl.trim()) return;
+    let target = bookmarkUrl.trim();
+    if (!/^https?:\\/\\//i.test(target)) target = 'https://' + target;
+    setGroups(old => old.map(g => g.id === bookmarkGroup ? {
+      ...g, items: [...g.items, { id: crypto.randomUUID(), title: bookmarkTitle.trim(), url: target }]
+    } : g));
+    setBookmarkTitle(''); setBookmarkUrl(''); setShowBookmarkForm(false);
+  }
+
+  function addGroup(e: React.FormEvent) {
+    e.preventDefault();
+    if (!groupTitle.trim()) return;
+    const id = 'custom-' + crypto.randomUUID();
+    setGroups(old => [...old, { id, title: groupTitle.trim(), icon: 'file', items: [] }]);
+    setGroupTitle(''); setShowGroupForm(false);
+  }
+
+  function removeBookmark(groupId: string, bookmarkId: string) {
+    setGroups(old => old.map(g => g.id === groupId ? { ...g, items: g.items.filter(b => b.id !== bookmarkId) } : g));
+  }
+
+  function addNotice(e: React.FormEvent) {
+    e.preventDefault();
+    if (!noticeTitle.trim()) return;
+    setNotices(old => [{ id: crypto.randomUUID(), title: noticeTitle.trim(), body: noticeBody.trim(), category: 'یادداشت مدیر', date: new Date().toISOString(), read: false, priority: 'normal' }, ...old]);
+    setNoticeTitle(''); setNoticeBody(''); setShowNoticeForm(false);
+  }
+
+  function markRead(id: string) {
+    setNotices(old => old.map(n => n.id === id ? { ...n, read: true } : n));
+  }
+
+  const nav = (key: string) => {
+    void window.cafeBrowser?.showBrowser(false);
+    setSection(key);
+  };
+
+  return <div className="app-shell" dir="rtl">
     <header className="topbar">
-      <div className="brand"><div className="brand-mark">ک</div><div><b>مرورگر کافی‌نت</b><small>نسخه آزمایشی</small></div></div>
+      <div className="brand"><div className="brand-mark">ک</div><div><b>Karsabt Browser</b><small>مرورگر تخصصی کافی‌نت</small></div></div>
       <div className="tabs">
         {tabs.map(t => <button key={t.id} className={`tab ${active === t.id ? 'selected' : ''}`} onClick={() => {
-          setActive(t.id); setUrl(t.url); setSection(t.url ? 'browser' : 'home');
-          if (t.url) void navigate(t.url); else void window.cafeBrowser?.showBrowser(false);
+          setActive(t.id); setUrl(t.url); if (t.url) void navigate(t.url); else goHome();
         }}>
           {t.title.length > 22 ? t.title.slice(0, 22) + '…' : t.title}
           <span role="button" aria-label="بستن تب" onClick={e => { e.stopPropagation(); closeTab(t.id); }}>×</span>
@@ -91,44 +217,91 @@ export default function App() {
       <button className="icon-btn" onClick={() => window.cafeBrowser?.goBack()} title="بازگشت"><ArrowRight/></button>
       <button className="icon-btn" onClick={() => window.cafeBrowser?.goForward()} title="جلو"><ArrowLeft/></button>
       <button className="icon-btn" onClick={() => window.cafeBrowser?.reload()} title="بارگذاری مجدد"><RotateCw/></button>
-      <button className="icon-btn" onClick={() => { void window.cafeBrowser?.showBrowser(false); setSection('home'); setUrl(''); }} title="خانه"><Home/></button>
+      <button className="icon-btn" onClick={goHome} title="خانه"><Home/></button>
       <form className="address" onSubmit={e => { e.preventDefault(); void navigate(); }}>
-        <ShieldCheck size={17}/>
-        <input value={url} onChange={e => setUrl(e.target.value)} placeholder="جستجو یا وارد کردن نشانی وب‌سایت"/>
+        <ShieldCheck size={17}/><input value={url} onChange={e => setUrl(e.target.value)} placeholder="جستجو یا وارد کردن نشانی وب‌سایت"/>
         <button type="submit"><Search size={18}/></button>
       </form>
-      <button className="icon-btn" title="دانلودها"><Download/></button>
-      <button className="icon-btn" title="چاپ"><Printer/></button>
+      <button className="icon-btn" title="دانلودها" onClick={() => nav('downloads')}><Download/></button>
+      <button className="icon-btn" title="چاپ" onClick={() => window.print()}><Printer/></button>
     </div>
     <div className="layout">
       <aside className="sidebar">
-        <button className={section === 'home' ? 'active' : ''} onClick={() => { void window.cafeBrowser?.showBrowser(false); setSection('home'); }}><Home/>صفحه اصلی</button>
-        <button onClick={() => { void window.cafeBrowser?.showBrowser(false); setSection('services'); }}><Grid2X2/>خدمات کافی‌نت</button>
-        <button onClick={() => { void window.cafeBrowser?.showBrowser(false); setSection('customers'); }}><Users/>مشتریان</button>
-        <button onClick={() => { void window.cafeBrowser?.showBrowser(false); setSection('orders'); }}><BriefcaseBusiness/>سفارش‌ها</button>
-        <button onClick={() => { void window.cafeBrowser?.showBrowser(false); setSection('documents'); }}><FileText/>مدیریت اسناد</button>
+        <button className={section === 'home' ? 'active' : ''} onClick={goHome}><Home/>صفحه اصلی</button>
+        <button className={section === 'services' ? 'active' : ''} onClick={() => nav('services')}><Grid2X2/>خدمات کافی‌نت</button>
+        <button className={section === 'notices' ? 'active' : ''} onClick={() => nav('notices')}><Bell/>اعلان‌ها{unreadCount > 0 && <em>{unreadCount}</em>}</button>
+        <button className={section === 'bookmarks' ? 'active' : ''} onClick={() => nav('bookmarks')}><Bookmark/>بوکمارک‌ها</button>
+        <div className="side-separator">ابزارهای کاری</div>
+        <button onClick={() => nav('customers')}><Users/>مشتریان</button>
+        <button onClick={() => nav('orders')}><BriefcaseBusiness/>سفارش‌ها</button>
+        <button onClick={() => nav('documents')}><FileText/>مدیریت اسناد</button>
         <div className="side-bottom">
-          <button onClick={() => { void window.cafeBrowser?.showBrowser(false); setSection('assistant'); }}><Sparkles/>دستیار هوشمند</button>
-          <button onClick={() => { void window.cafeBrowser?.showBrowser(false); setSection('settings'); }}><Settings/>تنظیمات</button>
+          <button onClick={() => nav('assistant')}><Sparkles/>دستیار هوشمند</button>
+          <button onClick={() => nav('settings')}><Settings/>تنظیمات</button>
         </div>
       </aside>
       <main className="content">
         {section === 'home' && <div className="home-view">
-          <div className="welcome"><div><span className="eyebrow">فضای کاری یکپارچه</span><h1>سلام، آماده شروع کار هستید؟</h1><p>مرور وب و مدیریت خدمات کافی‌نت، در یک محیط امن و فارسی.</p></div><div className="welcome-icon"><Sparkles size={34}/></div></div>
-          <div className="search-card"><Search/><input value={url} onChange={e => setUrl(e.target.value)} onKeyDown={e => e.key === 'Enter' && void navigate()} placeholder="جستجو در اینترنت یا وارد کردن آدرس سایت..."/><button onClick={() => void navigate()}>جستجو</button></div>
-          <div className="section-heading"><div><h2>سامانه‌های پرکاربرد</h2><p>میانبرهای قابل تنظیم برای خدمات روزانه</p></div><button className="text-btn" onClick={() => setSection('settings')}>مدیریت میانبرها</button></div>
-          <div className="shortcut-grid">{shortcuts.map((s, i) => <button className="shortcut" key={s[0]} onClick={() => { setUrl(''); setSection('browser'); }}>
-            <div className="shortcut-icon">{i % 3 === 0 ? <BriefcaseBusiness/> : i % 3 === 1 ? <Grid2X2/> : <FileText/>}</div><b>{s[0]}</b><small>{s[1]}</small>
-          </button>)}</div>
-          <div className="feature-grid">
-            <div className="feature"><Users/><div><b>مدیریت مشتریان</b><small>پرونده و سوابق خدمات</small></div><span>به‌زودی</span></div>
-            <div className="feature"><Clock3/><div><b>پیگیری سفارش‌ها</b><small>وضعیت خدمات در یک نگاه</small></div><span>به‌زودی</span></div>
+          <div className="welcome">
+            <div><span className="eyebrow">میز کار مدیر کافی‌نت</span><h1>همه خدمات، یک‌جا در دسترس شماست</h1><p>سامانه‌های ثبت‌نام، نوبت‌دهی و خدمات اینترنتی را سریع‌تر پیدا کنید.</p></div>
+            <div className="welcome-meta"><div className="date-chip"><CalendarDays size={16}/>{new Intl.DateTimeFormat('fa-IR', { dateStyle: 'full' }).format(new Date())}</div><div className="online-chip"><i/>مرورگر آماده استفاده</div></div>
           </div>
+          <form className="search-card" onSubmit={e => { e.preventDefault(); void navigate(query); }}>
+            <Search/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="جستجوی سامانه، خدمت یا بوکمارک..."/>
+            {query && <button type="button" className="clear-search" onClick={() => setQuery('')}><X size={16}/></button>}
+            <button type="submit">جستجوی وب</button>
+          </form>
+          <div className="dashboard-columns">
+            <section className="main-column">
+              <div className="section-heading"><div><h2>دسترسی سریع به خدمات</h2><p>سامانه‌های منتخب و دسته‌بندی‌شده</p></div><button className="text-btn" onClick={() => nav('bookmarks')}>مدیریت بوکمارک‌ها <ArrowLeft size={14}/></button></div>
+              <div className="group-list">
+                {filteredGroups.map(g => <section className="bookmark-group" key={g.id}>
+                  <button className="group-heading" onClick={() => setCollapsed(old => old.includes(g.id) ? old.filter(x => x !== g.id) : [...old, g.id])}>
+                    <span className="group-icon">{iconFor(g.icon)}</span><span className="group-title">{g.title}<small>{g.items.length} میانبر</small></span>
+                    {collapsed.includes(g.id) ? <ChevronDown size={17}/> : <ChevronUp size={17}/>}
+                  </button>
+                  {!collapsed.includes(g.id) && <div className="bookmark-grid">{g.items.map(b => <div className="bookmark-tile" key={b.id}>
+                    <button className="bookmark-open" onClick={() => void navigate(b.url)}><span className="site-favicon">{b.title.slice(0,1)}</span><span><b>{b.title}</b><small>{b.description || new URL(b.url).hostname}</small></span><ExternalLink size={14}/></button>
+                    {b.pinned && <Pin className="pin-mark" size={12}/>}
+                  </div>)}</div>}
+                </section>)}
+                {filteredGroups.length === 0 && <div className="empty-state">موردی با این عبارت پیدا نشد.</div>}
+              </div>
+            </section>
+            <aside className="notice-column">
+              <div className="section-heading"><div><h2>مرکز اعلان‌ها</h2><p>یادآورها و اطلاعیه‌های شما</p></div><button className="count-badge" onClick={() => nav('notices')}>{unreadCount} جدید</button></div>
+              <div className="notice-panel">
+                {notices.length === 0 ? <div className="notice-empty"><div><Bell size={22}/></div><b>فعلاً اعلانی ندارید</b><p>یادآورهای شخصی خود را اضافه کنید. اتصال به منابع رسمی اطلاعیه‌ها در مرحله بعد توسعه می‌یابد.</p><button className="outline-btn" onClick={() => setShowNoticeForm(true)}><Plus size={15}/> افزودن یادآور</button></div> :
+                  notices.slice(0, 4).map(n => <button className={`notice-item ${n.read ? 'read' : 'unread'}`} key={n.id} onClick={() => markRead(n.id)}>
+                    <span className="notice-dot"/><span className="notice-copy"><b>{n.title}</b><small>{n.category} · {new Date(n.date).toLocaleDateString('fa-IR')}</small>{n.body && <small>{n.body}</small>}</span>
+                    {!n.read && <span className="new-label">جدید</span>}
+                  </button>)}
+                {notices.length > 0 && <button className="all-notices" onClick={() => nav('notices')}>مشاهده همه اعلان‌ها <ArrowLeft size={14}/></button>}
+              </div>
+              <div className="quick-tools"><div className="section-heading"><div><h2>ابزارهای سریع</h2><p>کارهای روزمره اپراتور</p></div></div>
+                <div className="tool-grid"><button onClick={() => nav('tools')}><Printer/>چاپ و اسکن</button><button onClick={() => nav('tools')}><FileText/>ابزار PDF</button><button onClick={() => nav('tools')}><CalendarDays/>تقویم</button><button onClick={() => nav('downloads')}><Download/>دانلودها</button></div>
+              </div>
+            </aside>
+          </div>
+          {showNoticeForm && <div className="modal-backdrop" onClick={() => setShowNoticeForm(false)}><form className="dialog" onSubmit={addNotice} onClick={e => e.stopPropagation()}><div className="dialog-head"><b>افزودن یادآور</b><button type="button" onClick={() => setShowNoticeForm(false)}><X/></button></div><label>عنوان یادآور<input autoFocus value={noticeTitle} onChange={e => setNoticeTitle(e.target.value)} required placeholder="مثلاً پیگیری مهلت ثبت‌نام"/></label><label>توضیحات<textarea value={noticeBody} onChange={e => setNoticeBody(e.target.value)} placeholder="توضیحات تکمیلی (اختیاری)"/></label><button className="primary-btn">ثبت یادآور</button></form></div>}
         </div>}
-        {section === 'browser' && <div className="browser-placeholder"><div className="browser-placeholder-icon"><Search size={30}/></div><h2>فضای مرور وب</h2><p>برای شروع، نشانی وب‌سایت را در نوار بالا وارد کنید.</p><button onClick={() => void navigate()}>باز کردن نشانی</button></div>}
-        {section !== 'home' && section !== 'browser' && <div className="module-placeholder"><div className="module-icon"><Sparkles/></div><h2>{sectionTitles[section] || 'بخش جدید'}</h2><p>این ماژول در نقشه توسعه قرار دارد و هنوز به پایگاه داده متصل نشده است.</p><span className="status-pill">در حال طراحی</span></div>}
+        {section === 'notices' && <div className="module-view">
+          <div className="page-heading"><div><span className="eyebrow-dark">اطلاع‌رسانی و یادآوری</span><h1>مرکز اعلان‌ها</h1><p>یادآورهای شخصی و اطلاعیه‌های ثبت‌شده برای محیط کاری شما</p></div><button className="primary-btn" onClick={() => setShowNoticeForm(true)}><Plus size={16}/> افزودن یادآور</button></div>
+          <div className="notice-controls"><div className="filter-tabs"><button className={noticeFilter === 'all' ? 'chosen' : ''} onClick={() => setNoticeFilter('all')}>همه</button><button className={noticeFilter === 'unread' ? 'chosen' : ''} onClick={() => setNoticeFilter('unread')}>خوانده‌نشده</button><button className={noticeFilter === 'urgent' ? 'chosen' : ''} onClick={() => setNoticeFilter('urgent')}>مهم</button></div><input value={noticeSearch} onChange={e => setNoticeSearch(e.target.value)} placeholder="جستجو در اعلان‌ها..."/></div>
+          <div className="notice-list">{filteredNotices.length ? filteredNotices.map(n => <article className={`notice-card ${n.read ? 'read' : ''}`} key={n.id}><div className="notice-card-icon"><Bell/></div><div className="notice-card-body"><div className="notice-card-title"><b>{n.title}</b>{!n.read && <span className="new-label">خوانده‌نشده</span>}</div><p>{n.body || 'بدون توضیحات تکمیلی'}</p><small>{n.category} · {new Date(n.date).toLocaleString('fa-IR')}</small></div><button className="icon-btn" title="علامت‌گذاری به‌عنوان خوانده‌شده" onClick={() => markRead(n.id)}><Check/></button></article>) : <div className="empty-state large"><Bell size={28}/><b>اعلانی برای نمایش وجود ندارد</b><p>یادآور جدید ایجاد کنید یا بعداً منابع اطلاع‌رسانی را پیکربندی کنید.</p></div>}</div>
+          {showNoticeForm && <div className="modal-backdrop" onClick={() => setShowNoticeForm(false)}><form className="dialog" onSubmit={addNotice} onClick={e => e.stopPropagation()}><div className="dialog-head"><b>افزودن یادآور</b><button type="button" onClick={() => setShowNoticeForm(false)}><X/></button></div><label>عنوان یادآور<input autoFocus value={noticeTitle} onChange={e => setNoticeTitle(e.target.value)} required/></label><label>توضیحات<textarea value={noticeBody} onChange={e => setNoticeBody(e.target.value)}/></label><button className="primary-btn">ثبت یادآور</button></form></div>}
+        </div>}
+        {(section === 'bookmarks' || section === 'services') && <div className="module-view">
+          <div className="page-heading"><div><span className="eyebrow-dark">بانک سامانه‌ها</span><h1>{section === 'services' ? 'دسته‌بندی خدمات کافی‌نت' : 'مدیریت بوکمارک‌ها'}</h1><p>دسته‌بندی‌ها و میانبرهای خود را متناسب با خدمات کافی‌نت تنظیم کنید.</p></div><div className="heading-actions"><button className="outline-btn" onClick={() => setShowGroupForm(true)}><FolderPlus size={16}/> دسته جدید</button><button className="primary-btn" onClick={() => setShowBookmarkForm(true)}><Plus size={16}/> افزودن سامانه</button></div></div>
+          <div className="manage-search"><Search/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="جستجو در نام سامانه‌ها..."/><span>{allBookmarks.length} سامانه</span></div>
+          <div className="manage-groups">{filteredGroups.map(g => <section className="manage-group" key={g.id}><div className="manage-group-head"><div className="group-icon">{iconFor(g.icon)}</div><b>{g.title}</b><span>{g.items.length} مورد</span><button className="icon-btn" title="حذف دسته" onClick={() => { if (confirm('این دسته و میانبرهای آن حذف شود؟')) setGroups(old => old.filter(x => x.id !== g.id)); }}><Trash2 size={15}/></button></div><div className="manage-bookmarks">{g.items.map(b => <div className="manage-bookmark" key={b.id}><span className="site-favicon">{b.title.slice(0,1)}</span><div><b>{b.title}</b><small>{b.url}</small></div><button className="text-btn" onClick={() => void navigate(b.url)}>باز کردن</button><button className="icon-btn danger" title="حذف میانبر" onClick={() => removeBookmark(g.id, b.id)}><Trash2 size={15}/></button></div>)}</div></section>)}</div>
+          {showBookmarkForm && <div className="modal-backdrop" onClick={() => setShowBookmarkForm(false)}><form className="dialog" onSubmit={addBookmark} onClick={e => e.stopPropagation()}><div className="dialog-head"><b>افزودن سامانه</b><button type="button" onClick={() => setShowBookmarkForm(false)}><X/></button></div><label>نام سامانه<input autoFocus value={bookmarkTitle} onChange={e => setBookmarkTitle(e.target.value)} required/></label><label>نشانی اینترنتی<input value={bookmarkUrl} onChange={e => setBookmarkUrl(e.target.value)} required placeholder="https://example.ir"/></label><label>دسته‌بندی<select value={bookmarkGroup} onChange={e => setBookmarkGroup(e.target.value)}>{groups.map(g => <option value={g.id} key={g.id}>{g.title}</option>)}</select></label><button className="primary-btn">ذخیره سامانه</button></form></div>}
+          {showGroupForm && <div className="modal-backdrop" onClick={() => setShowGroupForm(false)}><form className="dialog" onSubmit={addGroup} onClick={e => e.stopPropagation()}><div className="dialog-head"><b>ایجاد دسته‌بندی</b><button type="button" onClick={() => setShowGroupForm(false)}><X/></button></div><label>عنوان دسته<input autoFocus value={groupTitle} onChange={e => setGroupTitle(e.target.value)} required placeholder="مثلاً خدمات بانکی"/></label><button className="primary-btn">ایجاد دسته</button></form></div>}
+        </div>}
+        {section !== 'home' && section !== 'browser' && section !== 'notices' && section !== 'bookmarks' && section !== 'services' && <div className="module-placeholder"><div className="module-icon"><Sparkles/></div><h2>{sectionTitles[section] || (section === 'downloads' ? 'مدیریت دانلودها' : section === 'tools' ? 'ابزارهای کافی‌نت' : 'بخش جدید')}</h2><p>این بخش در نقشه توسعه قرار دارد و هنوز به ماژول عملیاتی متصل نشده است.</p><span className="status-pill">در حال توسعه</span></div>}
+        {section === 'browser' && <div className="browser-placeholder"><div className="browser-placeholder-icon"><Search size={30}/></div><h2>فضای مرور وب</h2><p>صفحه وب در پنجره مرورگر نمایش داده می‌شود. برای بازگشت به میز کار، خانه را انتخاب کنید.</p><button onClick={goHome}>بازگشت به صفحه اصلی</button></div>}
       </main>
     </div>
-    <footer><span><i className="online-dot"/>محیط آزمایشی</span><span>نسخه ۰.۱.۰ · فارسی</span></footer>
+    <footer><span><i className="online-dot"/>محیط کاری Karsabt</span><span>نسخه ۰.۲.۰ · فارسی</span></footer>
   </div>;
 }
