@@ -16,3 +16,6 @@
 .download-progress span{display:block;height:100%;border-radius:10px;background:#168b8d;transition:width .2s}
 .download-item .text-btn{white-space:nowrap}
 @media(max-width:700px){.download-item{gap:8px;padding:10px}.download-icon{width:34px;height:34px}.download-item .text-btn{font-size:10px}}
+
+/* پروفایل‌های مرورگر */
+.profile-controls{display:flex;align-items:center;gap:5px;margin-inline:8px;flex:none}.profile-controls select{max-width:145px;border:1px solid #dfe8ed;border-radius:8px;background:#fff;padding:7px 8px;color:#40596b;font:inherit;font-size:10px}.profile-add{width:29px;height:29px;border:1px solid #dfe8ed;border-radius:8px;background:#fff;color:#168b8d;display:grid;place-items:center;cursor:pointer}@media(max-width:720px){.profile-controls{margin-inline:2px}.profile-controls select{max-width:92px;font-size:9px}}
