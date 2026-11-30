@@ -1,9 +1,9 @@
-name: بررسی رابط مشترک
+name: بررسی رابط و هسته مرورگر
 on:
   push:
-    paths: ['apps/shared-ui/**', 'packages/**', '.github/workflows/shared-ui.yml']
+    paths: ['apps/shared-ui/**', 'apps/desktop/**', 'packages/**', '.github/workflows/shared-ui.yml']
   pull_request:
-    paths: ['apps/shared-ui/**', 'packages/**', '.github/workflows/shared-ui.yml']
+    paths: ['apps/shared-ui/**', 'apps/desktop/**', 'packages/**', '.github/workflows/shared-ui.yml']
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -12,7 +12,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install
+      - name: بررسی نحو کد هسته دسکتاپ
+        run: |
+          node --check apps/desktop/src/main.cjs
+          node --check apps/desktop/src/preload.cjs
+      - name: نصب وابستگی‌های رابط
+        run: npm install
         working-directory: apps/shared-ui
-      - run: npm run build
+      - name: ساخت رابط مشترک
+        run: npm run build
         working-directory: apps/shared-ui
