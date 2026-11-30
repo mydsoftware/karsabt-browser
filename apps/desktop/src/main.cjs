@@ -8,6 +8,45 @@ const browserTabs = new Map();
 const activeDownloads = new Map();
 let downloadListenerAttached = false;
 let activeTabId = null;
+let activeProfileId = 'default';
+let browserProfiles = [{ id: 'default', name: 'پروفایل اصلی', createdAt: new Date().toISOString() }];
+const downloadSessions = new WeakSet();
+function profilesFile() { return path.join(app.getPath('userData'), 'browser-profiles.json'); }
+function loadProfiles() {
+  try {
+    const saved = JSON.parse(fs.readFileSync(profilesFile(), 'utf8'));
+    if (Array.isArray(saved.profiles)) {
+      const validProfiles = saved.profiles.filter(p => p && typeof p.id === 'string' && /^[a-zA-Z0-9-]{1,80}$/.test(p.id) && typeof p.name === 'string' && p.name.trim().length > 0).slice(0, 20);
+      if (validProfiles.some(p => p.id === 'default')) browserProfiles = validProfiles;
+    }
+    if (browserProfiles.some(p => p.id === saved.activeProfileId)) activeProfileId = saved.activeProfileId;
+  } catch { /* initialize a fresh profile registry */ }
+}
+function saveProfiles() {
+  fs.mkdirSync(path.dirname(profilesFile()), { recursive: true });
+  fs.writeFileSync(profilesFile(), JSON.stringify({ activeProfileId, profiles: browserProfiles }, null, 2), { mode: 0o600 });
+}
+function getProfileSession() { return session.fromPartition('persist:karsabt-profile-' + activeProfileId); }
+function attachDownloadListener(browserSession) {
+  if (downloadSessions.has(browserSession)) return;
+  downloadSessions.add(browserSession);
+  const owningProfileId = activeProfileId;
+  browserSession.on('will-download', (_event, item) => {
+    const downloadId = randomUUID();
+    activeDownloads.set(downloadId, item);
+    item.setSaveDialogOptions({ title: 'ذخیره فایل دانلودی', buttonLabel: 'ذخیره', defaultPath: item.getFilename() });
+    const publish = (state) => {
+      if (!win || win.isDestroyed()) return;
+      win.webContents.send('browser:download', { id: downloadId, url: item.getURL(), filename: item.getFilename(), state,
+        receivedBytes: item.getReceivedBytes(), totalBytes: item.getTotalBytes(), savePath: item.getSavePath(),
+        startedAt: new Date().toISOString(), profileId: owningProfileId });
+    };
+    publish('progressing');
+    item.on('updated', (_updateEvent, state) => publish(state === 'interrupted' ? 'interrupted' : 'progressing'));
+    item.once('done', (_doneEvent, state) => { publish(state); if (state !== 'completed') activeDownloads.delete(downloadId); });
+  });
+}
+
 
 function browserBounds() {
   const [width, height] = win.getContentSize();
@@ -30,32 +69,14 @@ function normalizeUrl(raw) {
 function createBrowserTab(id) {
   const key = String(id);
   if (browserTabs.has(key)) return browserTabs.get(key);
-  const browserSession = session.fromPartition('persist:karsabt-default');
-  if (!downloadListenerAttached) {
-    downloadListenerAttached = true;
-    browserSession.on('will-download', (_event, item) => {
-      const downloadId = randomUUID();
-      activeDownloads.set(downloadId, item);
-      item.setSaveDialogOptions({ title: 'ذخیره فایل دانلودی', buttonLabel: 'ذخیره', defaultPath: item.getFilename() });
-      const publish = (state) => {
-        if (!win || win.isDestroyed()) return;
-        win.webContents.send('browser:download', {
-          id: downloadId, url: item.getURL(), filename: item.getFilename(), state,
-          receivedBytes: item.getReceivedBytes(), totalBytes: item.getTotalBytes(),
-          savePath: item.getSavePath(), startedAt: new Date().toISOString()
-        });
-      };
-      publish('progressing');
-      item.on('updated', (_updateEvent, state) => publish(state === 'interrupted' ? 'interrupted' : 'progressing'));
-      item.once('done', (_doneEvent, state) => { publish(state); if (state !== 'completed') activeDownloads.delete(downloadId); });
-    });
-  }
+  const browserSession = getProfileSession();
+  attachDownloadListener(browserSession);
   const view = new WebContentsView({
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
-      partition: 'persist:karsabt-default'
+      partition: 'persist:karsabt-profile-' + activeProfileId
     }
   });
   win.contentView.addChildView(view);
@@ -101,6 +122,13 @@ function closeBrowserTab(id) {
   browserTabs.delete(key);
   if (activeTabId === key) activeTabId = null;
 }
+function switchActiveProfile(profileId) {
+  if (!browserProfiles.some(profile => profile.id === profileId)) throw new Error('پروفایل معتبر نیست');
+  for (const id of [...browserTabs.keys()]) closeBrowserTab(id);
+  activeProfileId = profileId;
+  saveProfiles();
+  return { activeProfileId, profiles: browserProfiles };
+}
 function trustedUi(event) {
   return Boolean(win && !win.isDestroyed() && event.sender === win.webContents);
 }
@@ -131,6 +159,16 @@ function createWindow() {
   });
 }
 
+ipcMain.handle('browser:profiles-list', event => { if (!trustedUi(event)) return null; return { activeProfileId, profiles: browserProfiles }; });
+ipcMain.handle('browser:profiles-create', (event, name) => {
+  if (!trustedUi(event)) return null;
+  const cleanName = String(name || '').trim().slice(0, 40);
+  if (!cleanName) throw new Error('نام پروفایل الزامی است');
+  if (browserProfiles.length >= 20) throw new Error('حداکثر ۲۰ پروفایل قابل ساخت است');
+  const profile = { id: randomUUID(), name: cleanName, createdAt: new Date().toISOString() };
+  browserProfiles.push(profile); saveProfiles(); return profile;
+});
+ipcMain.handle('browser:profiles-switch', (event, id) => { if (!trustedUi(event)) return null; return switchActiveProfile(String(id)); });
 ipcMain.handle('browser:tab-create', (event, id) => {
   if (!trustedUi(event)) return false;
   createBrowserTab(id);
@@ -187,6 +225,8 @@ ipcMain.handle('browser:show', (event, visible, id) => {
 });
 
 app.whenReady().then(() => {
+  loadProfiles();
+  saveProfiles();
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
