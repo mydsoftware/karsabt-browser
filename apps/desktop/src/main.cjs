@@ -61,6 +61,11 @@ function createBrowserTab(id) {
   win.contentView.addChildView(view);
   view.setBounds(browserBounds());
   view.setVisible(false);
+  const publishHistory = (_event, target) => {
+    if (win && !win.isDestroyed()) win.webContents.send('browser:history', { url: target, title: view.webContents.getTitle() || new URL(target).hostname, visitedAt: new Date().toISOString() });
+  };
+  view.webContents.on('did-navigate', publishHistory);
+  view.webContents.on('did-navigate-in-page', publishHistory);
   view.webContents.on('will-navigate', (event, target) => {
     try {
       const parsed = new URL(target);
