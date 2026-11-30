@@ -2,17 +2,19 @@ package ir.cafebrowser.app
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.Context
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
-import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.content.Context
+import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.WebViewDatabase
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -24,6 +26,10 @@ abstract class IsolatedProfileActivity : Activity() {
     private lateinit var address: EditText
     private lateinit var web: WebView
 
+    companion object {
+        const val ACTION_CLEAR_PROFILE = "ir.cafebrowser.app.action.CLEAR_PROFILE_DATA"
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -32,17 +38,38 @@ abstract class IsolatedProfileActivity : Activity() {
             finish()
             return
         }
-        // Each declared activity runs in its own fixed process; set suffix before any WebView.
+        // Every profile owns a dedicated process and WebView data directory.
         WebView.setDataDirectorySuffix("karsabt-profile-$slot")
+        if (intent?.action == ACTION_CLEAR_PROFILE) {
+            clearProfileDataAndExit()
+            return
+        }
+        buildBrowser()
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == ACTION_CLEAR_PROFILE) clearProfileDataAndExit()
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun buildBrowser() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(245,248,251)) }
-        root.addView(TextView(this).apply { text = "Karsabt Browser · پروفایل مستقل $slot"; gravity = android.view.Gravity.CENTER; setPadding(8,12,8,12) })
+        root.addView(TextView(this).apply {
+            text = "Karsabt Browser · پروفایل مستقل $slot"
+            gravity = android.view.Gravity.CENTER
+            setPadding(8,12,8,12)
+        })
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         address = EditText(this).apply {
             hint = "نشانی وب‌سایت"
             setSingleLine(true)
             imeOptions = EditorInfo.IME_ACTION_GO
             setTextColor(Color.BLACK)
-            setOnEditorActionListener { _, action, _ -> if (action == EditorInfo.IME_ACTION_GO) { navigate(); true } else false }
+            setOnEditorActionListener { _, action, _ ->
+                if (action == EditorInfo.IME_ACTION_GO) { navigate(); true } else false
+            }
         }
         bar.addView(address, LinearLayout.LayoutParams(0,-2,1f))
         bar.addView(Button(this).apply { text = "برو"; setOnClickListener { navigate() } })
@@ -67,6 +94,31 @@ abstract class IsolatedProfileActivity : Activity() {
         web.loadUrl("https://www.google.com")
     }
 
+    private fun clearProfileDataAndExit() {
+        if (::web.isInitialized) {
+            web.stopLoading()
+            web.clearHistory()
+            web.clearFormData()
+            web.clearCache(true)
+            web.destroy()
+        }
+        // Clear data only inside this profile's WebView process/data directory.
+        WebStorage.getInstance().deleteAllData()
+        runCatching {
+            val database = WebViewDatabase.getInstance(this)
+            database.clearFormData()
+            database.clearHttpAuthUsernamePassword()
+            database.clearUsernamePassword()
+        }
+        CookieManager.getInstance().removeAllCookies {
+            CookieManager.getInstance().flush()
+            runOnUiThread {
+                Toast.makeText(this, "داده‌های وب این پروفایل پاک‌سازی شد", Toast.LENGTH_SHORT).show()
+                finish()
+            }
+        }
+    }
+
     private fun navigate() {
         val raw = address.text.toString().trim()
         if (raw.isEmpty()) return
@@ -83,9 +135,20 @@ abstract class IsolatedProfileActivity : Activity() {
         (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(address.windowToken,0)
         web.loadUrl(uri.toString())
     }
-    override fun onBackPressed() { if (web.canGoBack()) web.goBack() else finish() }
-    override fun onDestroy() { if (::web.isInitialized) { web.stopLoading(); web.destroy() }; super.onDestroy() }
+
+    override fun onBackPressed() {
+        if (::web.isInitialized && web.canGoBack()) web.goBack() else finish()
+    }
+
+    override fun onDestroy() {
+        if (::web.isInitialized) {
+            web.stopLoading()
+            web.destroy()
+        }
+        super.onDestroy()
+    }
 }
+
 class Profile1Activity : IsolatedProfileActivity() { override val slot = 1 }
 class Profile2Activity : IsolatedProfileActivity() { override val slot = 2 }
 class Profile3Activity : IsolatedProfileActivity() { override val slot = 3 }
