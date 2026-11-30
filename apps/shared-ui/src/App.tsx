@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   ArrowRight, ArrowLeft, RotateCw, Home, Search, Plus, Grid2X2, BriefcaseBusiness,
   FileText, Users, Settings, ShieldCheck, Sparkles, Download, Printer, Clock3,
@@ -119,7 +119,7 @@ export default function App() {
     notices: 'مرکز اعلان‌ها', bookmarks: 'مدیریت بوکمارک‌ها'
   };
 
-  async function navigate(value = url) {
+  async function navigate(value = url, tabId = active) {
     const input = value.trim();
     if (!input) return;
     let target = input;
@@ -129,7 +129,7 @@ export default function App() {
         : `https://www.google.com/search?q=${encodeURIComponent(target)}`;
     }
     setUrl(target);
-    setTabs(old => old.map(t => t.id === active ? { ...t, url: target, title: new URL(target).hostname } : t));
+    setTabs(old => old.map(t => t.id === tabId ? { ...t, url: target, title: new URL(target).hostname } : t));
     await window.cafeBrowser?.navigate(target);
     await window.cafeBrowser?.showBrowser(true);
     setSection('browser');
@@ -160,7 +160,7 @@ export default function App() {
     }
   }
 
-  function addBookmark(e: React.FormEvent) {
+  function addBookmark(e: FormEvent) {
     e.preventDefault();
     if (!bookmarkTitle.trim() || !bookmarkUrl.trim()) return;
     let target = bookmarkUrl.trim();
@@ -204,7 +204,7 @@ export default function App() {
       <div className="brand"><div className="brand-mark">ک</div><div><b>Karsabt Browser</b><small>مرورگر تخصصی کافی‌نت</small></div></div>
       <div className="tabs">
         {tabs.map(t => <button key={t.id} className={`tab ${active === t.id ? 'selected' : ''}`} onClick={() => {
-          setActive(t.id); setUrl(t.url); if (t.url) void navigate(t.url); else goHome();
+          setActive(t.id); setUrl(t.url); if (t.url) void navigate(t.url, t.id); else goHome();
         }}>
           {t.title.length > 22 ? t.title.slice(0, 22) + '…' : t.title}
           <span role="button" aria-label="بستن تب" onClick={e => { e.stopPropagation(); closeTab(t.id); }}>×</span>
