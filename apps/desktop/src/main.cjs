@@ -11,8 +11,11 @@ let activeTabId = null;
 let activeProfileId = 'default';
 let browserProfiles = [{ id: 'default', name: 'پروفایل اصلی', createdAt: new Date().toISOString() }];
 const downloadSessions = new WeakSet();
+const privateSessions = new WeakSet();
 const privateTabIds = new Set();
 let privateSessionPartition = null;
+let privateSessionCleanupPromise = null;
+let quittingAfterPrivateCleanup = false;
 function profilesFile() { return path.join(app.getPath('userData'), 'browser-profiles.json'); }
 function loadProfiles() {
   try {
@@ -73,14 +76,17 @@ function normalizeUrl(raw) {
   if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('فقط HTTP و HTTPS مجاز است');
   return parsed.toString();
 }
-function createBrowserTab(id, isPrivate = false) {
+function createBrowserTab(id, isPrivate = privateTabIds.has(String(id))) {
   const key = String(id);
   if (browserTabs.has(key)) return browserTabs.get(key);
   const browserSession = getProfileSession(isPrivate);
   if (isPrivate) {
     privateTabIds.add(key);
-    browserSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
-    browserSession.on('will-download', (_event, item) => item.cancel());
+    if (!privateSessions.has(browserSession)) {
+      privateSessions.add(browserSession);
+      browserSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+      browserSession.on('will-download', (_event, item) => item.cancel());
+    }
   } else {
     attachDownloadListener(browserSession);
   }
@@ -137,7 +143,11 @@ function closeBrowserTab(id) {
     const expiredPartition = privateSessionPartition;
     privateSessionPartition = null;
     const expiredSession = session.fromPartition(expiredPartition);
-    void Promise.allSettled([expiredSession.clearStorageData(), expiredSession.clearCache(), expiredSession.clearAuthCache()]);
+    privateSessionCleanupPromise = Promise.allSettled([
+      expiredSession.clearStorageData(),
+      expiredSession.clearCache(),
+      expiredSession.clearAuthCache()
+    ]).finally(() => { privateSessionCleanupPromise = null; });
   }
   if (activeTabId === key) activeTabId = null;
 }
@@ -210,7 +220,7 @@ ipcMain.handle('browser:navigate', async (event, raw, id) => {
   if (!trustedUi(event)) throw new Error('درخواست غیرمجاز');
   const key = String(id ?? activeTabId ?? '1');
   const url = normalizeUrl(raw);
-  const view = createBrowserTab(key);
+  const view = createBrowserTab(key, privateTabIds.has(key));
   activateBrowserTab(key);
   await view.webContents.loadURL(url);
 });
@@ -252,5 +262,23 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+});
+app.on('before-quit', event => {
+  if (quittingAfterPrivateCleanup) return;
+  if (!privateSessionPartition && !privateSessionCleanupPromise) return;
+  event.preventDefault();
+  quittingAfterPrivateCleanup = true;
+  for (const id of [...privateTabIds]) closeBrowserTab(id);
+  if (privateSessionPartition) {
+    const expiredPartition = privateSessionPartition;
+    privateSessionPartition = null;
+    const expiredSession = session.fromPartition(expiredPartition);
+    privateSessionCleanupPromise = Promise.allSettled([
+      expiredSession.clearStorageData(),
+      expiredSession.clearCache(),
+      expiredSession.clearAuthCache()
+    ]).finally(() => { privateSessionCleanupPromise = null; });
+  }
+  Promise.resolve(privateSessionCleanupPromise).finally(() => app.quit());
 });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });

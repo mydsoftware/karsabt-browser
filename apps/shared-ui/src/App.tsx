@@ -221,8 +221,9 @@ export default function App() {
   function addTab() {
     void window.cafeBrowser?.showBrowser(false);
     const id = Math.max(...tabs.map(t => t.id)) + 1;
-    void window.cafeBrowser?.createTab(id, false);
-    setTabs([...tabs, { id, title: 'تب جدید', url: '' }]);
+    const isPrivate = Boolean(tabs.find(tab => tab.id === active)?.isPrivate);
+    void window.cafeBrowser?.createTab(id, isPrivate);
+    setTabs(old => [...old, { id, title: isPrivate ? 'تب ناشناس' : 'تب جدید', url: '', ...(isPrivate ? { isPrivate: true } : {}) }]);
     setActive(id); setUrl(''); setSection('home');
   }
 
@@ -236,7 +237,16 @@ export default function App() {
   }
 
   function closeTab(id: number) {
-    if (tabs.length === 1) return;
+    if (tabs.length === 1) {
+      const onlyTab = tabs[0];
+      if (!onlyTab.isPrivate) return;
+      void window.cafeBrowser?.closeTab(id);
+      const replacementId = id + 1;
+      void window.cafeBrowser?.createTab(replacementId, false);
+      setTabs([{ id: replacementId, title: 'صفحه اصلی', url: '' }]);
+      setActive(replacementId); setUrl(''); setSection('home');
+      return;
+    }
     const next = tabs.filter(t => t.id !== id);
     setTabs(next);
     void window.cafeBrowser?.closeTab(id);
