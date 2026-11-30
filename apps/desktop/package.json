@@ -1,5 +1,5 @@
 {
-  "name": "cafebrowser-desktop",
+  "name": "karsabt-browser-desktop",
   "version": "0.1.0",
   "private": true,
   "main": "src/main.cjs",
@@ -14,8 +14,8 @@
     "electron-builder": "^26.0.0"
   },
   "build": {
-    "appId": "ir.cafebrowser.desktop",
-    "productName": "مرورگر کافی‌نت",
+    "appId": "ir.karsabt.browser",
+    "productName": "Karsabt Browser",
     "files": ["src/**/*", "../../apps/shared-ui/dist/**/*"],
     "directories": {"output": "release"},
     "win": {"target": ["nsis"]},
