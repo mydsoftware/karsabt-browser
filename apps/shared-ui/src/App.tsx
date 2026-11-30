@@ -210,7 +210,7 @@ export default function App() {
       <div className="brand"><div className="brand-mark">ک</div><div><b>Karsabt Browser</b><small>مرورگر تخصصی کافی‌نت</small></div></div>
       <div className="tabs">
         {tabs.map(t => <button key={t.id} className={`tab ${active === t.id ? 'selected' : ''}`} onClick={() => {
-          setActive(t.id); setUrl(t.url); if (t.url) void navigate(t.url, t.id); else goHome();
+          setActive(t.id); setUrl(t.url); void window.cafeBrowser?.activateTab(t.id); if (t.url) void navigate(t.url, t.id); else { void window.cafeBrowser?.showBrowser(false, t.id); setSection('home'); }
         }}>
           {t.title.length > 22 ? t.title.slice(0, 22) + '…' : t.title}
           <span role="button" aria-label="بستن تب" onClick={e => { e.stopPropagation(); closeTab(t.id); }}>×</span>
