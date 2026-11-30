@@ -1,5 +1,6 @@
 const { app, BrowserWindow, WebContentsView, ipcMain, session } = require('electron');
 const path = require('node:path');
+const fs = require('node:fs');
 
 let win;
 const browserTabs = new Map();
@@ -90,7 +91,11 @@ function createWindow() {
   });
   const devUrl = process.env.CAFEBROWSER_UI_URL;
   if (devUrl) win.loadURL(devUrl);
-  else win.loadFile(path.join(__dirname, '../../shared-ui/dist/index.html'));
+  else {
+    const packagedUi = path.join(__dirname, '../ui/index.html');
+    const workspaceUi = path.join(__dirname, '../../shared-ui/dist/index.html');
+    win.loadFile(fs.existsSync(packagedUi) ? packagedUi : workspaceUi);
+  }
   win.on('resize', updateBrowserBounds);
   win.on('closed', () => {
     for (const [id] of browserTabs) closeBrowserTab(id);
