@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('cafeBrowser', Object.freeze({
   showBrowser: (visible, id) => ipcRenderer.invoke('browser:show', Boolean(visible), id === undefined ? undefined : String(id)),
   openDownload: (id) => ipcRenderer.invoke('browser:download-open', String(id)),
   cancelDownload: (id) => ipcRenderer.invoke('browser:download-cancel', String(id))
+}));
 
 ipcRenderer.on('browser:history', (_event, item) => {
   window.dispatchEvent(new CustomEvent('karsabt-history', { detail: item }));
@@ -19,4 +20,3 @@ ipcRenderer.on('browser:history', (_event, item) => {
 ipcRenderer.on('browser:download', (_event, item) => {
   window.dispatchEvent(new CustomEvent('karsabt-download', { detail: item }));
 });
-}));
