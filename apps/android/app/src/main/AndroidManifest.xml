@@ -2,6 +2,10 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <application android:theme="@android:style/Theme.Material.Light.NoActionBar" android:label="Karsabt Browser" android:usesCleartextTraffic="false">
         <activity android:name=".PrivateBrowserActivity" android:exported="false" android:process=":private" />
+        <activity android:name=".Profile1Activity" android:exported="false" android:process=":profile1" />
+        <activity android:name=".Profile2Activity" android:exported="false" android:process=":profile2" />
+        <activity android:name=".Profile3Activity" android:exported="false" android:process=":profile3" />
+        <activity android:name=".Profile4Activity" android:exported="false" android:process=":profile4" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
