@@ -14,28 +14,15 @@ import android.net.Uri
 class MainActivity : Activity() {
     private lateinit var root: FrameLayout
     private lateinit var uiView: WebView
-    private lateinit var browserView: WebView
     private lateinit var progress: ProgressBar
+    private val browserViews = linkedMapOf<String, WebView>()
+    private var activeTabId: String? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         root = FrameLayout(this)
         uiView = createWebView()
-        browserView = createWebView()
-        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
-        progress.max = 100
-        root.addView(uiView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        val browserParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-        val density = resources.displayMetrics.density
-        val widthDp = resources.configuration.screenWidthDp
-        browserParams.leftMargin = ((if (widthDp > 720) 206 else 58) * density).toInt()
-        browserParams.topMargin = (120 * density).toInt()
-        root.addView(browserView, browserParams)
-        browserView.visibility = View.GONE
-        root.addView(progress, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 5))
-        setContentView(root)
-
         uiView.settings.allowFileAccess = true
         uiView.settings.allowUniversalAccessFromFileURLs = false
         uiView.addJavascriptInterface(CafeBridge(), "AndroidCafeBrowser")
@@ -43,27 +30,23 @@ class MainActivity : Activity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 uiView.evaluateJavascript(
                     "window.cafeBrowser = {" +
-                    "navigate: (u) => Promise.resolve(AndroidCafeBrowser.navigate(u))," +
-                    "goBack: () => Promise.resolve(AndroidCafeBrowser.goBack())," +
-                    "goForward: () => Promise.resolve(AndroidCafeBrowser.goForward())," +
-                    "reload: () => Promise.resolve(AndroidCafeBrowser.reload())," +
-                    "showBrowser: (v) => Promise.resolve(AndroidCafeBrowser.showBrowser(v))" +
+                    "createTab: (id) => Promise.resolve(AndroidCafeBrowser.createTab(String(id)))," +
+                    "activateTab: (id) => Promise.resolve(AndroidCafeBrowser.activateTab(String(id)))," +
+                    "closeTab: (id) => Promise.resolve(AndroidCafeBrowser.closeTab(String(id)))," +
+                    "navigate: (u,id) => Promise.resolve(AndroidCafeBrowser.navigate(u,String(id)))," +
+                    "goBack: (id) => Promise.resolve(AndroidCafeBrowser.goBack(String(id)))," +
+                    "goForward: (id) => Promise.resolve(AndroidCafeBrowser.goForward(String(id)))," +
+                    "reload: (id) => Promise.resolve(AndroidCafeBrowser.reload(String(id)))," +
+                    "showBrowser: (v,id) => Promise.resolve(AndroidCafeBrowser.showBrowser(v,id === undefined ? '' : String(id)))" +
                     "};", null
                 )
             }
         }
-        browserView.webChromeClient = object : WebChromeClient() {
-            override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                progress.progress = newProgress
-                progress.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
-            }
-        }
-        browserView.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                val scheme = request?.url?.scheme ?: return true
-                return scheme != "https" && scheme != "http"
-            }
-        }
+        root.addView(uiView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+        progress.max = 100
+        root.addView(progress, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 5))
+        setContentView(root)
         uiView.loadUrl("file:///android_asset/web/index.html")
     }
 
@@ -77,29 +60,97 @@ class MainActivity : Activity() {
         setBackgroundColor(Color.rgb(245, 248, 251))
     }
 
+    private fun browserLayoutParams(): FrameLayout.LayoutParams {
+        val params = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        val density = resources.displayMetrics.density
+        val widthDp = resources.configuration.screenWidthDp
+        params.leftMargin = ((if (widthDp > 720) 206 else 58) * density).toInt()
+        params.topMargin = (120 * density).toInt()
+        return params
+    }
+
+    private fun createBrowserTab(id: String): WebView {
+        browserViews[id]?.let { return it }
+        val view = createWebView()
+        view.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                if (activeTabId == id) {
+                    progress.progress = newProgress
+                    progress.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
+                }
+            }
+        }
+        view.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val scheme = request?.url?.scheme ?: return true
+                return scheme != "https" && scheme != "http"
+            }
+        }
+        root.addView(view, browserLayoutParams())
+        view.visibility = View.GONE
+        browserViews[id] = view
+        return view
+    }
+
+    private fun activateBrowserTab(id: String) {
+        activeTabId?.let { browserViews[it]?.visibility = View.GONE }
+        activeTabId = id
+        browserViews[id]?.visibility = View.VISIBLE
+    }
+
     inner class CafeBridge {
-        @JavascriptInterface fun navigate(raw: String) { runOnUiThread {
-            val candidate = if (raw.matches(Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:.*"))) raw else if (raw.contains('.') && !raw.contains(' ')) "https://$raw" else "https://www.google.com/search?q=${Uri.encode(raw)}"
-            val uri = runCatching { Uri.parse(candidate) }.getOrNull() ?: return@runOnUiThread
-            if (uri.scheme != "http" && uri.scheme != "https") return@runOnUiThread
-            browserView.visibility = View.VISIBLE
-            browserView.loadUrl(uri.toString())
-        } }
-        @JavascriptInterface fun goBack() { runOnUiThread { if (browserView.canGoBack()) browserView.goBack() } }
-        @JavascriptInterface fun goForward() { runOnUiThread { if (browserView.canGoForward()) browserView.goForward() } }
-        @JavascriptInterface fun reload() { runOnUiThread { browserView.reload() } }
-        @JavascriptInterface fun showBrowser(visible: Boolean) { runOnUiThread { browserView.visibility = if (visible) View.VISIBLE else View.GONE } }
+        @JavascriptInterface fun createTab(id: String): Boolean {
+            runOnUiThread { createBrowserTab(id) }
+            return true
+        }
+        @JavascriptInterface fun activateTab(id: String): Boolean {
+            runOnUiThread { if (browserViews.containsKey(id)) activateBrowserTab(id) }
+            return true
+        }
+        @JavascriptInterface fun closeTab(id: String): Boolean {
+            runOnUiThread {
+                val view = browserViews.remove(id)
+                if (view != null) {
+                    root.removeView(view)
+                    view.stopLoading()
+                    view.destroy()
+                }
+                if (activeTabId == id) activeTabId = null
+            }
+            return true
+        }
+        @JavascriptInterface fun navigate(raw: String, id: String) {
+            runOnUiThread {
+                val candidate = if (raw.matches(Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:.*"))) raw else if (raw.contains('.') && !raw.contains(' ')) "https://$raw" else "https://www.google.com/search?q=${Uri.encode(raw)}"
+                val uri = runCatching { Uri.parse(candidate) }.getOrNull() ?: return@runOnUiThread
+                if (uri.scheme != "http" && uri.scheme != "https") return@runOnUiThread
+                val view = createBrowserTab(id)
+                activateBrowserTab(id)
+                view.loadUrl(uri.toString())
+            }
+        }
+        @JavascriptInterface fun goBack(id: String) { runOnUiThread { browserViews[id]?.let { if (it.canGoBack()) it.goBack() } } }
+        @JavascriptInterface fun goForward(id: String) { runOnUiThread { browserViews[id]?.let { if (it.canGoForward()) it.goForward() } } }
+        @JavascriptInterface fun reload(id: String) { runOnUiThread { browserViews[id]?.reload() } }
+        @JavascriptInterface fun showBrowser(visible: Boolean, id: String) {
+            runOnUiThread {
+                if (visible && id.isNotBlank()) activateBrowserTab(id)
+                else activeTabId?.let { browserViews[it]?.visibility = View.GONE }
+            }
+        }
     }
 
     override fun onBackPressed() {
-        if (::browserView.isInitialized && browserView.visibility == View.VISIBLE && browserView.canGoBack()) browserView.goBack()
-        else if (::browserView.isInitialized && browserView.visibility == View.VISIBLE) browserView.visibility = View.GONE
+        val active = activeTabId?.let { browserViews[it] }
+        if (active != null && active.canGoBack()) active.goBack()
+        else if (active != null) active.visibility = View.GONE
         else super.onBackPressed()
     }
 
     override fun onDestroy() {
         if (::uiView.isInitialized) { uiView.stopLoading(); uiView.destroy() }
-        if (::browserView.isInitialized) { browserView.stopLoading(); browserView.destroy() }
+        browserViews.values.forEach { it.stopLoading(); it.destroy() }
+        browserViews.clear()
         super.onDestroy()
     }
 }
