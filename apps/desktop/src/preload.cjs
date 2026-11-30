@@ -8,5 +8,12 @@ contextBridge.exposeInMainWorld('cafeBrowser', Object.freeze({
   goBack: (id) => ipcRenderer.invoke('browser:back', String(id)),
   goForward: (id) => ipcRenderer.invoke('browser:forward', String(id)),
   reload: (id) => ipcRenderer.invoke('browser:reload', String(id)),
-  showBrowser: (visible, id) => ipcRenderer.invoke('browser:show', Boolean(visible), id === undefined ? undefined : String(id))
+  showBrowser: (visible, id) => ipcRenderer.invoke('browser:show', Boolean(visible), id === undefined ? undefined : String(id)),
+  openDownload: (id) => ipcRenderer.invoke('browser:download-open', String(id)),
+  cancelDownload: (id) => ipcRenderer.invoke('browser:download-cancel', String(id))
+}));
+
+ipcRenderer.on('browser:download', (_event, item) => {
+  window.dispatchEvent(new CustomEvent('karsabt-download', { detail: item }));
+});
 }));
