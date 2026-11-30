@@ -123,7 +123,7 @@ export default function App() {
     const input = value.trim();
     if (!input) return;
     let target = input;
-    if (!/^[a-zA-Z][a-zA-Z\\d+.-]*:/.test(target)) {
+    if (!/^[a-zA-Z][a-zA-Z\d+.-]*:/.test(target)) {
       target = target.includes('.') && !target.includes(' ')
         ? `https://${target}`
         : `https://www.google.com/search?q=${encodeURIComponent(target)}`;
@@ -164,14 +164,14 @@ export default function App() {
     e.preventDefault();
     if (!bookmarkTitle.trim() || !bookmarkUrl.trim()) return;
     let target = bookmarkUrl.trim();
-    if (!/^https?:\\/\\//i.test(target)) target = 'https://' + target;
+    if (!/^https?:\/\//i.test(target)) target = 'https://' + target;
     setGroups(old => old.map(g => g.id === bookmarkGroup ? {
       ...g, items: [...g.items, { id: crypto.randomUUID(), title: bookmarkTitle.trim(), url: target }]
     } : g));
     setBookmarkTitle(''); setBookmarkUrl(''); setShowBookmarkForm(false);
   }
 
-  function addGroup(e: React.FormEvent) {
+  function addGroup(e: FormEvent) {
     e.preventDefault();
     if (!groupTitle.trim()) return;
     const id = 'custom-' + crypto.randomUUID();
@@ -183,7 +183,7 @@ export default function App() {
     setGroups(old => old.map(g => g.id === groupId ? { ...g, items: g.items.filter(b => b.id !== bookmarkId) } : g));
   }
 
-  function addNotice(e: React.FormEvent) {
+  function addNotice(e: FormEvent) {
     e.preventDefault();
     if (!noticeTitle.trim()) return;
     setNotices(old => [{ id: crypto.randomUUID(), title: noticeTitle.trim(), body: noticeBody.trim(), category: 'یادداشت مدیر', date: new Date().toISOString(), read: false, priority: 'normal' }, ...old]);
