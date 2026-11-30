@@ -133,13 +133,13 @@ export default function App() {
     }
     setUrl(target);
     setTabs(old => old.map(t => t.id === tabId ? { ...t, url: target, title: new URL(target).hostname } : t));
-    await window.cafeBrowser?.navigate(target);
-    await window.cafeBrowser?.showBrowser(true);
+    await window.cafeBrowser?.navigate(target, tabId);
+    await window.cafeBrowser?.showBrowser(true, tabId);
     setSection('browser');
   }
 
   function goHome() {
-    void window.cafeBrowser?.showBrowser(false);
+    void window.cafeBrowser?.showBrowser(false, active);
     setSection('home');
     setUrl('');
   }
@@ -147,6 +147,7 @@ export default function App() {
   function addTab() {
     void window.cafeBrowser?.showBrowser(false);
     const id = Math.max(...tabs.map(t => t.id)) + 1;
+    void window.cafeBrowser?.createTab(id);
     setTabs([...tabs, { id, title: 'تب جدید', url: '' }]);
     setActive(id); setUrl(''); setSection('home');
   }
@@ -155,10 +156,12 @@ export default function App() {
     if (tabs.length === 1) return;
     const next = tabs.filter(t => t.id !== id);
     setTabs(next);
+    void window.cafeBrowser?.closeTab(id);
     if (active === id) {
       const replacement = next[0];
       setActive(replacement.id); setUrl(replacement.url);
-      if (replacement.url) void navigate(replacement.url);
+      void window.cafeBrowser?.activateTab(replacement.id);
+      if (replacement.url) void navigate(replacement.url, replacement.id);
       else goHome();
     }
   }
