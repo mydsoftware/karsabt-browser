@@ -6,9 +6,9 @@
   "scripts": {
     "dev": "electron .",
     "start": "electron .",
-    "pack": "npm run prepare && electron-builder --dir",
-    "dist": "npm run prepare && electron-builder",
-    "prepare": "node scripts/copy-ui.cjs"
+    "pack": "npm run copy-ui && electron-builder --dir",
+    "dist": "npm run copy-ui && electron-builder",
+    "copy-ui": "node scripts/copy-ui.cjs"
   },
   "devDependencies": {
     "electron": "^35.0.0",
