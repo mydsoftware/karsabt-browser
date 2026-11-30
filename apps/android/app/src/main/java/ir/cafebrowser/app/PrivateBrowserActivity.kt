@@ -3,9 +3,13 @@ package ir.cafebrowser.app
 import android.app.Activity
 import android.os.Build
 import android.os.Bundle
+import android.graphics.Color
+import android.net.Uri
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -14,17 +18,19 @@ import android.webkit.WebViewClient
 import android.webkit.WebStorage
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import android.graphics.Color
-import android.view.inputmethod.InputMethodManager
 import android.content.Context
-import android.net.Uri
 
 class PrivateBrowserActivity : Activity() {
-    private var browser: WebView? = null
+    private val privateTabs = mutableListOf<WebView>()
+    private var activeTabIndex = -1
     private lateinit var address: EditText
+    private lateinit var tabStrip: LinearLayout
+    private lateinit var pageContainer: FrameLayout
     private var closing = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -34,65 +40,111 @@ class PrivateBrowserActivity : Activity() {
             finish()
             return
         }
-        // Must be set before the first WebView in this dedicated process is created.
         WebView.setDataDirectorySuffix("karsabt-private")
         buildChrome()
-        val view = WebView(this)
-        browser = view
-        view.settings.javaScriptEnabled = true
-        view.settings.domStorageEnabled = true
-        view.settings.allowFileAccess = false
-        view.settings.allowContentAccess = false
-        view.settings.javaScriptCanOpenWindowsAutomatically = false
-        view.webChromeClient = WebChromeClient()
-        view.webViewClient = object : WebViewClient() {
+        clearPrivateData { createPrivateTab("https://www.google.com") }
+    }
+
+    private fun buildChrome() {
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(245, 248, 251)) }
+        val banner = TextView(this).apply {
+            text = "حالت ناشناس · تب‌ها و داده‌ها پس از بستن نشست پاک‌سازی می‌شوند"
+            textSize = 13f
+            setTextColor(Color.rgb(110, 75, 35))
+            setBackgroundColor(Color.rgb(255, 242, 220))
+            setPadding(12, 10, 12, 10)
+            gravity = Gravity.CENTER
+        }
+        root.addView(banner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(6, 6, 6, 6) }
+        address = EditText(this).apply {
+            hint = "نشانی وب‌سایت"
+            textSize = 14f
+            setSingleLine(true)
+            setTextColor(Color.BLACK)
+            imeOptions = EditorInfo.IME_ACTION_GO
+            setOnEditorActionListener { _, action, _ -> if (action == EditorInfo.IME_ACTION_GO) { navigateAddress(); true } else false }
+        }
+        bar.addView(address, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        bar.addView(Button(this).apply { text = "برو"; setOnClickListener { navigateAddress() } })
+        bar.addView(Button(this).apply { text = "بازگشت"; setOnClickListener { activeWebView()?.let { if (it.canGoBack()) it.goBack() } } })
+        bar.addView(Button(this).apply { text = "تب جدید"; setOnClickListener { createPrivateTab("https://www.google.com") } })
+        bar.addView(Button(this).apply { text = "بستن نشست"; setOnClickListener { closePrivateSession() } })
+        root.addView(bar)
+        val tabsScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        tabStrip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(6, 2, 6, 6) }
+        tabsScroll.addView(tabStrip)
+        root.addView(tabsScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        pageContainer = FrameLayout(this)
+        root.addView(pageContainer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        setContentView(root)
+    }
+
+    private fun createPrivateTab(initialUrl: String) {
+        if (closing) return
+        val webView = WebView(this)
+        webView.settings.javaScriptEnabled = true
+        webView.settings.domStorageEnabled = true
+        webView.settings.allowFileAccess = false
+        webView.settings.allowContentAccess = false
+        webView.settings.javaScriptCanOpenWindowsAutomatically = false
+        webView.webChromeClient = WebChromeClient()
+        webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val scheme = request?.url?.scheme ?: return true
                 return scheme != "https" && scheme != "http"
             }
             override fun onPageFinished(view: WebView?, url: String?) {
-                if (!url.isNullOrBlank() && (url.startsWith("https://") || url.startsWith("http://"))) address.setText(url)
+                if (view === activeWebView() && !url.isNullOrBlank() && (url.startsWith("https://") || url.startsWith("http://"))) {
+                    address.setText(url)
+                    refreshTabStrip()
+                }
             }
         }
-        view.setDownloadListener { _, _, _, _, _ ->
-            Toast.makeText(this, "دانلود در حالت ناشناس غیرفعال است", Toast.LENGTH_SHORT).show()
-        }
-        val root = findViewById<LinearLayout>(android.R.id.content).getChildAt(0) as LinearLayout
-        root.addView(view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        clearPrivateData { view.loadUrl("https://www.google.com") }
+        webView.setDownloadListener { _, _, _, _, _ -> Toast.makeText(this, "دانلود در حالت ناشناس غیرفعال است", Toast.LENGTH_SHORT).show() }
+        privateTabs.add(webView)
+        pageContainer.addView(webView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        activateTab(privateTabs.lastIndex)
+        webView.loadUrl(initialUrl)
     }
 
-    private fun buildChrome() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(245, 248, 251))
+    private fun activeWebView(): WebView? = if (activeTabIndex in privateTabs.indices) privateTabs[activeTabIndex] else null
+
+    private fun activateTab(index: Int) {
+        if (index !in privateTabs.indices) return
+        activeTabIndex = index
+        privateTabs.forEachIndexed { i, webView -> webView.visibility = if (i == index) View.VISIBLE else View.GONE }
+        address.setText(activeWebView()?.url.orEmpty())
+        refreshTabStrip()
+    }
+
+    private fun refreshTabStrip() {
+        if (!::tabStrip.isInitialized) return
+        tabStrip.removeAllViews()
+        privateTabs.forEachIndexed { index, webView ->
+            val label = webView.url?.let { runCatching { Uri.parse(it).host }.getOrNull() }?.take(18) ?: "تب ${index + 1}"
+            tabStrip.addView(Button(this).apply {
+                text = if (index == activeTabIndex) "● $label ×" else "$label ×"
+                textSize = 11f
+                setOnClickListener { if (index == activeTabIndex) closePrivateTab(index) else activateTab(index) }
+            })
         }
-        val banner = TextView(this).apply {
-            text = "حالت ناشناس · داده‌ها پس از بستن پاک‌سازی می‌شوند"
-            textSize = 13f
-            setTextColor(Color.rgb(110, 75, 35))
-            setBackgroundColor(Color.rgb(255, 242, 220))
-            setPadding(14, 12, 14, 12)
-            gravity = Gravity.CENTER
+    }
+
+    private fun closePrivateTab(index: Int) {
+        if (index !in privateTabs.indices || closing) return
+        val closingView = privateTabs.removeAt(index)
+        pageContainer.removeView(closingView)
+        closingView.stopLoading()
+        closingView.loadUrl("about:blank")
+        closingView.destroy()
+        if (privateTabs.isEmpty()) { closePrivateSession(); return }
+        val next = when {
+            index < activeTabIndex -> activeTabIndex - 1
+            index == activeTabIndex -> minOf(index, privateTabs.lastIndex)
+            else -> activeTabIndex
         }
-        root.addView(banner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(8, 8, 8, 8) }
-        address = EditText(this).apply {
-            hint = "نشانی وب‌سایت"
-            textSize = 14f
-            singleLine = true
-            setTextColor(Color.BLACK)
-            imeOptions = EditorInfo.IME_ACTION_GO
-            setOnEditorActionListener { _, action, _ ->
-                if (action == EditorInfo.IME_ACTION_GO) { navigateAddress(); true } else false
-            }
-        }
-        bar.addView(address, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        bar.addView(Button(this).apply { text = "برو"; setOnClickListener { navigateAddress() } })
-        bar.addView(Button(this).apply { text = "بازگشت"; setOnClickListener { browser?.let { if (it.canGoBack()) it.goBack() } } })
-        bar.addView(Button(this).apply { text = "بستن"; setOnClickListener { closePrivateSession() } })
-        root.addView(bar)
-        setContentView(root)
+        activateTab(next)
     }
 
     private fun navigateAddress() {
@@ -109,15 +161,13 @@ class PrivateBrowserActivity : Activity() {
             return
         }
         (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(address.windowToken, 0)
-        browser?.loadUrl(uri.toString())
+        activeWebView()?.loadUrl(uri.toString())
     }
 
     private fun clearPrivateData(done: () -> Unit) {
         WebStorage.getInstance().deleteAllData()
-        val cookies = CookieManager.getInstance()
-        cookies.removeAllCookies {
-            cookies.flush()
-            browser?.let { it.clearCache(true); it.clearHistory(); it.clearFormData() }
+        CookieManager.getInstance().removeAllCookies {
+            CookieManager.getInstance().flush()
             done()
         }
     }
@@ -125,27 +175,24 @@ class PrivateBrowserActivity : Activity() {
     private fun closePrivateSession() {
         if (closing) return
         closing = true
-        browser?.stopLoading()
+        privateTabs.forEach { it.stopLoading() }
         clearPrivateData {
-            browser?.loadUrl("about:blank")
-            browser?.postDelayed({
-                browser?.destroy()
-                browser = null
-                finish()
-            }, 100)
+            privateTabs.forEach { it.loadUrl("about:blank"); it.destroy() }
+            privateTabs.clear()
+            finish()
         }
     }
 
+    @Deprecated("Deprecated in Android API")
     override fun onBackPressed() {
-        val view = browser
+        val view = activeWebView()
         if (view != null && view.canGoBack()) view.goBack() else closePrivateSession()
     }
 
     override fun onDestroy() {
         if (!closing) {
-            browser?.stopLoading()
-            browser?.destroy()
-            browser = null
+            privateTabs.forEach { it.stopLoading(); it.destroy() }
+            privateTabs.clear()
         }
         super.onDestroy()
     }
