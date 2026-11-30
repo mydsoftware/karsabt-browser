@@ -72,7 +72,10 @@ class MainActivity : Activity() {
                     "goForward: (id) => Promise.resolve(AndroidCafeBrowser.goForward(String(id)))," +
                     "reload: (id) => Promise.resolve(AndroidCafeBrowser.reload(String(id)))," +
                     "showBrowser: (v,id) => Promise.resolve(AndroidCafeBrowser.showBrowser(v,id === undefined ? '' : String(id)))," +
-                    "openPrivateBrowser: () => Promise.resolve(AndroidCafeBrowser.openPrivateBrowser())" +
+                    "openPrivateBrowser: () => Promise.resolve(AndroidCafeBrowser.openPrivateBrowser())," +
+                    "listProfiles: () => Promise.resolve(JSON.parse(AndroidCafeBrowser.listProfiles()))," +
+                    "createProfile: (name) => Promise.resolve(JSON.parse(AndroidCafeBrowser.createProfile(String(name))))," +
+                    "switchProfile: (id) => Promise.resolve(JSON.parse(AndroidCafeBrowser.switchProfile(String(id))))" +
                     "};", null
                 )
             }
@@ -169,7 +172,60 @@ class MainActivity : Activity() {
         }
     }
 
+
+    private fun profilePreferences() = getSharedPreferences("karsabt_profiles", MODE_PRIVATE)
+    private fun profileEntries(): MutableList<JSONObject> {
+        val raw = profilePreferences().getString("items", "[]") ?: "[]"
+        val array = runCatching { org.json.JSONArray(raw) }.getOrElse { org.json.JSONArray() }
+        return (0 until array.length()).mapNotNull { i -> runCatching { array.getJSONObject(i) }.getOrNull() }.toMutableList()
+    }
+    private fun profilesPayload(): JSONObject {
+        val array = org.json.JSONArray()
+        profileEntries().forEach { array.put(it) }
+        return JSONObject().put("activeProfileId", profilePreferences().getString("active", "") ?: "").put("profiles", array)
+    }
+    private fun saveProfileEntries(entries: List<JSONObject>) {
+        val array = org.json.JSONArray()
+        entries.forEach { array.put(it) }
+        profilePreferences().edit().putString("items", array.toString()).apply()
+    }
+    private fun launchProfile(slot: Int) {
+        val target = when (slot) {
+            1 -> Profile1Activity::class.java
+            2 -> Profile2Activity::class.java
+            3 -> Profile3Activity::class.java
+            4 -> Profile4Activity::class.java
+            else -> return
+        }
+        startActivity(android.content.Intent(this, target))
+    }
+
     inner class CafeBridge {
+
+        @JavascriptInterface fun listProfiles(): String = profilesPayload().toString()
+        @JavascriptInterface fun createProfile(rawName: String): String {
+            val name = rawName.trim().take(40)
+            if (name.isBlank()) return JSONObject().put("error", "نام پروفایل الزامی است").toString()
+            val entries = profileEntries()
+            val used = entries.mapNotNull { it.optInt("slot", 0).takeIf { slot -> slot in 1..4 } }.toSet()
+            val slot = (1..4).firstOrNull { it !in used }
+                ?: return JSONObject().put("error", "حداکثر ۴ پروفایل مستقل در این نسخه پشتیبانی می‌شود").toString()
+            val profile = JSONObject().put("id", "android-profile-$slot").put("name", name).put("slot", slot).put("createdAt", java.time.Instant.now().toString())
+            entries.add(profile)
+            saveProfileEntries(entries)
+            if (profilePreferences().getString("active", "").isNullOrBlank()) profilePreferences().edit().putString("active", profile.getString("id")).apply()
+            return profile.toString()
+        }
+        @JavascriptInterface fun switchProfile(id: String): String {
+            val profile = profileEntries().firstOrNull { it.optString("id") == id }
+                ?: return JSONObject().put("error", "پروفایل پیدا نشد").toString()
+            val slot = profile.optInt("slot", 0)
+            if (slot !in 1..4) return JSONObject().put("error", "شناسه پروفایل نامعتبر است").toString()
+            profilePreferences().edit().putString("active", id).apply()
+            runOnUiThread { launchProfile(slot) }
+            return profilesPayload().toString()
+        }
+
         @JavascriptInterface fun openPrivateBrowser(): Boolean {
             runOnUiThread { startActivity(android.content.Intent(this@MainActivity, PrivateBrowserActivity::class.java)) }
             return true
