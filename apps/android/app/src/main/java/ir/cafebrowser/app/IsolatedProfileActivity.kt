@@ -25,6 +25,7 @@ abstract class IsolatedProfileActivity : Activity() {
     protected abstract val slot: Int
     private lateinit var address: EditText
     private lateinit var web: WebView
+    private var webDestroyed = false
 
     companion object {
         const val ACTION_CLEAR_PROFILE = "ir.cafebrowser.app.action.CLEAR_PROFILE_DATA"
@@ -101,6 +102,7 @@ abstract class IsolatedProfileActivity : Activity() {
             web.clearFormData()
             web.clearCache(true)
             web.destroy()
+            webDestroyed = true
         }
         // Clear data only inside this profile's WebView process/data directory.
         WebStorage.getInstance().deleteAllData()
@@ -115,6 +117,7 @@ abstract class IsolatedProfileActivity : Activity() {
             runOnUiThread {
                 Toast.makeText(this, "داده‌های وب این پروفایل پاک‌سازی شد", Toast.LENGTH_SHORT).show()
                 finish()
+                android.os.Handler(mainLooper).postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 500)
             }
         }
     }
@@ -141,9 +144,10 @@ abstract class IsolatedProfileActivity : Activity() {
     }
 
     override fun onDestroy() {
-        if (::web.isInitialized) {
+        if (::web.isInitialized && !webDestroyed) {
             web.stopLoading()
             web.destroy()
+            webDestroyed = true
         }
         super.onDestroy()
     }
