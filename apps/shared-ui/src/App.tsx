@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
-  ArrowRight, ArrowLeft, RotateCw, Home, Search, Plus, Grid2X2, BriefcaseBusiness,
+  ArrowRight, ArrowLeft, RotateCw, Home, Search, Plus, Grid2X2, BriefcaseBusiness, History,
   FileText, Users, Settings, ShieldCheck, Sparkles, Download, Printer, Clock3,
   Bell, Bookmark, CalendarDays, GraduationCap, Landmark, Car, Stethoscope,
   Building2, ExternalLink, Pencil, Trash2, Check, X, ChevronDown, ChevronUp,
@@ -10,7 +10,7 @@ import {
 type Tab = { id: number; title: string; url: string };
 type BookmarkItem = { id: string; title: string; url: string; description?: string; pinned?: boolean };
 type BookmarkGroup = { id: string; title: string; icon: string; items: BookmarkItem[] };
-type Notice = { id: string; title: string; body: string; category: string; date: string; read: boolean; priority: 'normal' | 'high' };
+type Notice = { id: string; title: string; body: string; category: string; date: string; read: boolean; priority: 'normal' | 'high' };\ntype HistoryEntry = { id: string; url: string; title: string; visitedAt: string };
 
 declare global {
   interface Window {
@@ -74,7 +74,7 @@ function readStoredGroups(): BookmarkGroup[] {
   return defaultGroups;
 }
 
-function readStoredNotices(): Notice[] {
+function readStoredHistory(): HistoryEntry[] {\n  try { const raw = localStorage.getItem('karsabt.history'); if (raw) return JSON.parse(raw) as HistoryEntry[]; } catch { /* use empty history */ }\n  return [];\n}\n\nfunction readStoredNotices(): Notice[] {
   try {
     const raw = localStorage.getItem('karsabt.notices');
     if (raw) return JSON.parse(raw) as Notice[];
@@ -88,7 +88,7 @@ export default function App() {
   const [active, setActive] = useState(1);
   const [section, setSection] = useState('home');
   const [groups, setGroups] = useState<BookmarkGroup[]>(readStoredGroups);
-  const [notices, setNotices] = useState<Notice[]>(readStoredNotices);
+  const [notices, setNotices] = useState<Notice[]>(readStoredNotices);\n  const [history, setHistory] = useState<HistoryEntry[]>(readStoredHistory);\n  const [historySearch, setHistorySearch] = useState('');
   const [query, setQuery] = useState('');
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const [noticeFilter, setNoticeFilter] = useState('all');
@@ -105,9 +105,9 @@ export default function App() {
   const [noticeSearch, setNoticeSearch] = useState('');
 
   useEffect(() => { localStorage.setItem('karsabt.bookmarkGroups', JSON.stringify(groups)); }, [groups]);
-  useEffect(() => { localStorage.setItem('karsabt.notices', JSON.stringify(notices)); }, [notices]);
+  useEffect(() => { localStorage.setItem('karsabt.notices', JSON.stringify(notices)); }, [notices]);\n  useEffect(() => { localStorage.setItem('karsabt.history', JSON.stringify(history.slice(0, 1000))); }, [history]);
 
-  const unreadCount = notices.filter(n => !n.read).length;
+  const unreadCount = notices.filter(n => !n.read).length;\n  const filteredHistory = history.filter(item => !historySearch || (item.title + ' ' + item.url).toLowerCase().includes(historySearch.toLowerCase()));
   const allBookmarks = groups.flatMap(g => g.items);
   const filteredGroups = useMemo(() => groups.map(g => ({
     ...g, items: g.items.filter(b => !query || (b.title + ' ' + (b.description || '') + ' ' + b.url).toLowerCase().includes(query.toLowerCase()))
@@ -120,7 +120,7 @@ export default function App() {
   const sectionTitles: Record<string, string> = {
     services: 'خدمات کافی‌نت', customers: 'مدیریت مشتریان', orders: 'مدیریت سفارش‌ها',
     documents: 'مدیریت اسناد', assistant: 'دستیار هوشمند', settings: 'تنظیمات',
-    notices: 'مرکز اعلان‌ها', bookmarks: 'مدیریت بوکمارک‌ها'
+    notices: 'مرکز اعلان‌ها', bookmarks: 'مدیریت بوکمارک‌ها', history: 'تاریخچه بازدیدها'
   };
 
   async function navigate(value = url, tabId = active) {
@@ -258,7 +258,7 @@ export default function App() {
         <button className={section === 'home' ? 'active' : ''} onClick={goHome}><Home/>صفحه اصلی</button>
         <button className={section === 'services' ? 'active' : ''} onClick={() => nav('services')}><Grid2X2/>خدمات کافی‌نت</button>
         <button className={section === 'notices' ? 'active' : ''} onClick={() => nav('notices')}><Bell/>اعلان‌ها{unreadCount > 0 && <em>{unreadCount}</em>}</button>
-        <button className={section === 'bookmarks' ? 'active' : ''} onClick={() => nav('bookmarks')}><Bookmark/>بوکمارک‌ها</button>
+        <button className={section === 'bookmarks' ? 'active' : ''} onClick={() => nav('bookmarks')}><Bookmark/>بوکمارک‌ها</button>\n        <button className={section === 'history' ? 'active' : ''} onClick={() => nav('history')}><History/>تاریخچه بازدیدها</button>
         <div className="side-separator">ابزارهای کاری</div>
         <button onClick={() => nav('customers')}><Users/>مشتریان</button>
         <button onClick={() => nav('orders')}><BriefcaseBusiness/>سفارش‌ها</button>
@@ -326,8 +326,8 @@ export default function App() {
           {showBookmarkForm && <div className="modal-backdrop" onClick={() => setShowBookmarkForm(false)}><form className="dialog" onSubmit={addBookmark} onClick={e => e.stopPropagation()}><div className="dialog-head"><b>{editingBookmark ? 'ویرایش سامانه' : 'افزودن سامانه'}</b><button type="button" onClick={() => setShowBookmarkForm(false)}><X/></button></div><label>نام سامانه<input autoFocus value={bookmarkTitle} onChange={e => setBookmarkTitle(e.target.value)} required/></label><label>نشانی اینترنتی<input value={bookmarkUrl} onChange={e => setBookmarkUrl(e.target.value)} required placeholder="https://example.ir"/></label><label>دسته‌بندی<select value={bookmarkGroup} onChange={e => setBookmarkGroup(e.target.value)}>{groups.map(g => <option value={g.id} key={g.id}>{g.title}</option>)}</select></label><button className="primary-btn">{editingBookmark ? 'ذخیره تغییرات' : 'ذخیره سامانه'}</button></form></div>}
           {showGroupForm && <div className="modal-backdrop" onClick={() => setShowGroupForm(false)}><form className="dialog" onSubmit={addGroup} onClick={e => e.stopPropagation()}><div className="dialog-head"><b>ایجاد دسته‌بندی</b><button type="button" onClick={() => setShowGroupForm(false)}><X/></button></div><label>عنوان دسته<input autoFocus value={groupTitle} onChange={e => setGroupTitle(e.target.value)} required placeholder="مثلاً خدمات بانکی"/></label><button className="primary-btn">ایجاد دسته</button></form></div>}
         </div>}
-        {section !== 'home' && section !== 'browser' && section !== 'notices' && section !== 'bookmarks' && section !== 'services' && <div className="module-placeholder"><div className="module-icon"><Sparkles/></div><h2>{sectionTitles[section] || (section === 'downloads' ? 'مدیریت دانلودها' : section === 'tools' ? 'ابزارهای کافی‌نت' : 'بخش جدید')}</h2><p>این بخش در نقشه توسعه قرار دارد و هنوز به ماژول عملیاتی متصل نشده است.</p><span className="status-pill">در حال توسعه</span></div>}
-        {section === 'browser' && <div className="browser-placeholder"><div className="browser-placeholder-icon"><Search size={30}/></div><h2>فضای مرور وب</h2><p>صفحه وب در پنجره مرورگر نمایش داده می‌شود. برای بازگشت به میز کار، خانه را انتخاب کنید.</p><button onClick={goHome}>بازگشت به صفحه اصلی</button></div>}
+        {section !== 'home' && section !== 'browser' && section !== 'notices' && section !== 'bookmarks' && section !== 'services' && section !== 'history' && <div className="module-placeholder"><div className="module-icon"><Sparkles/></div><h2>{sectionTitles[section] || (section === 'downloads' ? 'مدیریت دانلودها' : section === 'tools' ? 'ابزارهای کافی‌نت' : 'بخش جدید')}</h2><p>این بخش در نقشه توسعه قرار دارد و هنوز به ماژول عملیاتی متصل نشده است.</p><span className="status-pill">در حال توسعه</span></div>}
+        {section === 'history' && <div className="module-view">\n          <div className="page-heading"><div><span className="eyebrow-dark">سوابق مرور وب</span><h1>تاریخچه بازدیدها</h1><p>نشانی‌هایی که از طریق نوار آدرس یا میانبرهای مرورگر باز کرده‌اید، روی همین دستگاه ذخیره می‌شوند.</p></div><button className="outline-btn" onClick={() => { if (confirm('تمام تاریخچه بازدیدها پاک شود؟')) setHistory([]); }}><Trash2 size={16}/> پاک‌سازی تاریخچه</button></div>\n          <div className="manage-search"><Search/><input value={historySearch} onChange={e => setHistorySearch(e.target.value)} placeholder="جستجو در عنوان یا نشانی..."/><span>{filteredHistory.length} بازدید</span></div>\n          <div className="history-list">{filteredHistory.length ? filteredHistory.map(item => <article className="history-item" key={item.id}><div className="history-icon"><History size={18}/></div><div className="history-copy"><b>{item.title}</b><small dir="ltr">{item.url}</small><small>{new Date(item.visitedAt).toLocaleString('fa-IR')}</small></div><button className="text-btn" onClick={() => void navigate(item.url)}>باز کردن</button><button className="icon-btn danger" title="حذف از تاریخچه" onClick={() => setHistory(old => old.filter(x => x.id !== item.id))}><Trash2 size={15}/></button></article>) : <div className="empty-state large"><History size={28}/><b>تاریخچه‌ای برای نمایش وجود ندارد</b><p>پس از باز کردن وب‌سایت‌ها، سوابق مرور در این بخش ثبت می‌شوند.</p></div>}</div>\n        </div>}\n        {section === 'browser' && <div className="browser-placeholder"><div className="browser-placeholder-icon"><Search size={30}/></div><h2>فضای مرور وب</h2><p>صفحه وب در پنجره مرورگر نمایش داده می‌شود. برای بازگشت به میز کار، خانه را انتخاب کنید.</p><button onClick={goHome}>بازگشت به صفحه اصلی</button></div>}
       </main>
     </div>
     <footer><span><i className="online-dot"/>محیط کاری Karsabt</span><span>نسخه ۰.۲.۰ · فارسی</span></footer>
