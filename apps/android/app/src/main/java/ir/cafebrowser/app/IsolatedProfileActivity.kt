@@ -29,6 +29,7 @@ abstract class IsolatedProfileActivity : Activity() {
 
     companion object {
         const val ACTION_CLEAR_PROFILE = "ir.cafebrowser.app.action.CLEAR_PROFILE_DATA"
+        @Volatile private var dataDirectoryConfigured = false
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -40,7 +41,10 @@ abstract class IsolatedProfileActivity : Activity() {
             return
         }
         // Every profile owns a dedicated process and WebView data directory.
-        WebView.setDataDirectorySuffix("karsabt-profile-$slot")
+        if (!dataDirectoryConfigured) {
+            WebView.setDataDirectorySuffix("karsabt-profile-$slot")
+            dataDirectoryConfigured = true
+        }
         if (intent?.action == ACTION_CLEAR_PROFILE) {
             clearProfileDataAndExit()
             return
