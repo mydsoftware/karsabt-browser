@@ -71,7 +71,8 @@ class MainActivity : Activity() {
                     "goBack: (id) => Promise.resolve(AndroidCafeBrowser.goBack(String(id)))," +
                     "goForward: (id) => Promise.resolve(AndroidCafeBrowser.goForward(String(id)))," +
                     "reload: (id) => Promise.resolve(AndroidCafeBrowser.reload(String(id)))," +
-                    "showBrowser: (v,id) => Promise.resolve(AndroidCafeBrowser.showBrowser(v,id === undefined ? '' : String(id)))" +
+                    "showBrowser: (v,id) => Promise.resolve(AndroidCafeBrowser.showBrowser(v,id === undefined ? '' : String(id)))," +
+                    "openPrivateBrowser: () => Promise.resolve(AndroidCafeBrowser.openPrivateBrowser())" +
                     "};", null
                 )
             }
@@ -169,6 +170,10 @@ class MainActivity : Activity() {
     }
 
     inner class CafeBridge {
+        @JavascriptInterface fun openPrivateBrowser(): Boolean {
+            runOnUiThread { startActivity(android.content.Intent(this@MainActivity, PrivateBrowserActivity::class.java)) }
+            return true
+        }
         @JavascriptInterface fun createTab(id: String): Boolean {
             runOnUiThread { createBrowserTab(id) }
             return true

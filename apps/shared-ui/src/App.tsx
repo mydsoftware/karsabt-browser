@@ -22,6 +22,7 @@ declare global {
       createProfile?: (name: string) => Promise<BrowserProfile | null>;
       switchProfile?: (id: string) => Promise<{ activeProfileId: string; profiles: BrowserProfile[] } | null>;
       createTab: (id: number, isPrivate?: boolean) => Promise<boolean>;
+      openPrivateBrowser?: () => Promise<boolean>;
       activateTab: (id: number) => Promise<boolean>;
       closeTab: (id: number) => Promise<boolean>;
       navigate: (url: string, id: number) => Promise<void>;
@@ -228,6 +229,10 @@ export default function App() {
   }
 
   function addPrivateTab() {
+    if (window.cafeBrowser?.openPrivateBrowser) {
+      void window.cafeBrowser.openPrivateBrowser();
+      return;
+    }
     if (!window.cafeBrowser?.listProfiles || !window.cafeBrowser?.createTab) return;
     void window.cafeBrowser.showBrowser(false);
     const id = Math.max(...tabs.map(t => t.id)) + 1;
@@ -330,7 +335,7 @@ export default function App() {
           {t.isPrivate ? '◉ ' : ''}{t.title.length > 22 ? t.title.slice(0, 22) + '…' : t.title}
           <span role="button" aria-label="بستن تب" onClick={e => { e.stopPropagation(); closeTab(t.id); }}>×</span>
         </button>)}
-        {window.cafeBrowser?.listProfiles && <button className="icon-btn private-tab-add" onClick={addPrivateTab} aria-label="تب ناشناس جدید" title="تب ناشناس جدید"><EyeOff size={16}/></button>}
+        {(window.cafeBrowser?.listProfiles || window.cafeBrowser?.openPrivateBrowser) && <button className="icon-btn private-tab-add" onClick={addPrivateTab} aria-label="تب ناشناس جدید" title="تب ناشناس جدید"><EyeOff size={16}/></button>}
         <button className="icon-btn" onClick={addTab} aria-label="تب جدید" title="تب جدید"><Plus size={17}/></button>
       </div>
       <div className="window-actions"><span/><span/><span/></div>
