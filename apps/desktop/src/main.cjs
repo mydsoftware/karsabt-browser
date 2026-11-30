@@ -1,9 +1,12 @@
-const { app, BrowserWindow, WebContentsView, ipcMain, session } = require('electron');
+const { app, BrowserWindow, WebContentsView, ipcMain, session, shell } = require('electron');
+const { randomUUID } = require('node:crypto');
 const path = require('node:path');
 const fs = require('node:fs');
 
 let win;
 const browserTabs = new Map();
+const activeDownloads = new Map();
+let downloadListenerAttached = false;
 let activeTabId = null;
 
 function browserBounds() {
@@ -27,6 +30,26 @@ function normalizeUrl(raw) {
 function createBrowserTab(id) {
   const key = String(id);
   if (browserTabs.has(key)) return browserTabs.get(key);
+  const browserSession = session.fromPartition('persist:karsabt-default');
+  if (!downloadListenerAttached) {
+    downloadListenerAttached = true;
+    browserSession.on('will-download', (_event, item) => {
+      const downloadId = randomUUID();
+      activeDownloads.set(downloadId, item);
+      item.setSaveDialogOptions({ title: 'ذخیره فایل دانلودی', buttonLabel: 'ذخیره', defaultPath: item.getFilename() });
+      const publish = (state) => {
+        if (!win || win.isDestroyed()) return;
+        win.webContents.send('browser:download', {
+          id: downloadId, url: item.getURL(), filename: item.getFilename(), state,
+          receivedBytes: item.getReceivedBytes(), totalBytes: item.getTotalBytes(),
+          savePath: item.getSavePath(), startedAt: new Date().toISOString()
+        });
+      };
+      publish('progressing');
+      item.on('updated', (_updateEvent, state) => publish(state === 'interrupted' ? 'interrupted' : 'progressing'));
+      item.once('done', (_doneEvent, state) => { publish(state); if (state !== 'completed') activeDownloads.delete(downloadId); });
+    });
+  }
   const view = new WebContentsView({
     webPreferences: {
       contextIsolation: true,
@@ -139,6 +162,17 @@ ipcMain.handle('browser:forward', (event, id) => {
 ipcMain.handle('browser:reload', (event, id) => {
   if (!trustedUi(event)) return;
   browserTabs.get(String(id ?? activeTabId))?.webContents.reload();
+});
+ipcMain.handle('browser:download-open', async (event, id) => {
+  if (!trustedUi(event)) return;
+  const item = activeDownloads.get(String(id));
+  if (!item || item.getState() !== 'completed') return;
+  return shell.openPath(item.getSavePath());
+});
+ipcMain.handle('browser:download-cancel', (event, id) => {
+  if (!trustedUi(event)) return;
+  const item = activeDownloads.get(String(id));
+  if (item && item.getState() === 'progressing') item.cancel();
 });
 ipcMain.handle('browser:show', (event, visible, id) => {
   if (!trustedUi(event)) return;
