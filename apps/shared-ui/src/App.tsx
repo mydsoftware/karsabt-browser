@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 
 type Tab = { id: number; title: string; url: string };
+type BrowserProfile = { id: string; name: string; createdAt: string };
 type BookmarkItem = { id: string; title: string; url: string; description?: string; pinned?: boolean };
 type BookmarkGroup = { id: string; title: string; icon: string; items: BookmarkItem[] };
 type Notice = { id: string; title: string; body: string; category: string; date: string; read: boolean; priority: 'normal' | 'high' };
@@ -17,6 +18,9 @@ type DownloadEntry = { id: string; url: string; filename: string; state: 'progre
 declare global {
   interface Window {
     cafeBrowser?: {
+      listProfiles?: () => Promise<{ activeProfileId: string; profiles: BrowserProfile[] } | null>;
+      createProfile?: (name: string) => Promise<BrowserProfile | null>;
+      switchProfile?: (id: string) => Promise<{ activeProfileId: string; profiles: BrowserProfile[] } | null>;
       createTab: (id: number) => Promise<boolean>;
       activateTab: (id: number) => Promise<boolean>;
       closeTab: (id: number) => Promise<boolean>;
@@ -30,6 +34,8 @@ declare global {
     };
   }
 }
+
+const scopedStorageKey = (key: string) => key + '.' + (localStorage.getItem('karsabt.activeProfile') || 'default');
 
 const defaultGroups: BookmarkGroup[] = [
   { id: 'registration', title: 'ثبت‌نام آزمون‌ها و آموزش', icon: 'graduation', items: [
@@ -72,21 +78,21 @@ const iconFor = (name: string) => {
 
 function readStoredGroups(): BookmarkGroup[] {
   try {
-    const raw = localStorage.getItem('karsabt.bookmarkGroups');
+    const raw = localStorage.getItem(scopedStorageKey('karsabt.bookmarkGroups'));
     if (raw) return JSON.parse(raw) as BookmarkGroup[];
   } catch { /* use built-in defaults */ }
   return defaultGroups;
 }
 
 function readStoredHistory(): HistoryEntry[] {
-  try { const raw = localStorage.getItem('karsabt.history'); if (raw) return JSON.parse(raw) as HistoryEntry[]; } catch { /* use empty history */ }
+  try { const raw = localStorage.getItem(scopedStorageKey('karsabt.history')); if (raw) return JSON.parse(raw) as HistoryEntry[]; } catch { /* use empty history */ }
   return [];
 }
 
 
 function readStoredDownloads(): DownloadEntry[] {
   try {
-    const raw = localStorage.getItem('karsabt.downloads');
+    const raw = localStorage.getItem(scopedStorageKey('karsabt.downloads'));
     if (!raw) return [];
     const items = JSON.parse(raw) as DownloadEntry[];
     if (!Array.isArray(items)) return [];
@@ -96,7 +102,7 @@ function readStoredDownloads(): DownloadEntry[] {
 
 function readStoredNotices(): Notice[] {
   try {
-    const raw = localStorage.getItem('karsabt.notices');
+    const raw = localStorage.getItem(scopedStorageKey('karsabt.notices'));
     if (raw) return JSON.parse(raw) as Notice[];
   } catch { /* use empty state */ }
   return [];
@@ -104,6 +110,8 @@ function readStoredNotices(): Notice[] {
 
 export default function App() {
   const [url, setUrl] = useState('');
+  const [profiles, setProfiles] = useState<BrowserProfile[]>([]);
+  const [activeProfileId, setActiveProfileId] = useState(localStorage.getItem('karsabt.activeProfile') || 'default');
   const [tabs, setTabs] = useState<Tab[]>([{ id: 1, title: 'صفحه اصلی', url: '' }]);
   const [active, setActive] = useState(1);
   const [section, setSection] = useState('home');
@@ -127,10 +135,10 @@ export default function App() {
   const [showNoticeForm, setShowNoticeForm] = useState(false);
   const [noticeSearch, setNoticeSearch] = useState('');
 
-  useEffect(() => { localStorage.setItem('karsabt.bookmarkGroups', JSON.stringify(groups)); }, [groups]);
-  useEffect(() => { localStorage.setItem('karsabt.notices', JSON.stringify(notices)); }, [notices]);
-  useEffect(() => { localStorage.setItem('karsabt.history', JSON.stringify(history.slice(0, 1000))); }, [history]);
-  useEffect(() => { localStorage.setItem('karsabt.downloads', JSON.stringify(downloads.slice(0, 500))); }, [downloads]);
+  useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.bookmarkGroups'), JSON.stringify(groups)); }, [groups]);
+  useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.notices'), JSON.stringify(notices)); }, [notices]);
+  useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.history'), JSON.stringify(history.slice(0, 1000))); }, [history]);
+  useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.downloads'), JSON.stringify(downloads.slice(0, 500))); }, [downloads]);
   useEffect(() => {
     const receiveHistory = (event: Event) => {
       const entry = (event as CustomEvent<{ url: string; title: string; visitedAt: string }>).detail;
@@ -149,6 +157,27 @@ export default function App() {
     window.addEventListener('karsabt-download', receive);
     return () => window.removeEventListener('karsabt-download', receive);
   }, []);
+
+  useEffect(() => {
+    void window.cafeBrowser?.listProfiles?.().then(result => {
+      if (result) { setProfiles(result.profiles); setActiveProfileId(result.activeProfileId); localStorage.setItem('karsabt.activeProfile', result.activeProfileId); }
+    });
+  }, []);
+  async function changeProfile(id: string) {
+    if (id === activeProfileId) return;
+    const result = await window.cafeBrowser?.switchProfile?.(id);
+    if (!result) return;
+    localStorage.setItem('karsabt.activeProfile', result.activeProfileId);
+    window.location.reload();
+  }
+  async function addProfile() {
+    const name = window.prompt('نام پروفایل جدید را وارد کنید:');
+    if (!name?.trim()) return;
+    const profile = await window.cafeBrowser?.createProfile?.(name.trim());
+    if (!profile) return;
+    setProfiles(old => [...old, profile]);
+    await changeProfile(profile.id);
+  }
 
   const unreadCount = notices.filter(n => !n.read).length;
   const filteredHistory = history.filter(item => !historySearch || (item.title + ' ' + item.url).toLowerCase().includes(historySearch.toLowerCase()));
@@ -274,6 +303,7 @@ export default function App() {
   return <div className="app-shell" dir="rtl">
     <header className="topbar">
       <div className="brand"><div className="brand-mark">ک</div><div><b>Karsabt Browser</b><small>مرورگر تخصصی کافی‌نت</small></div></div>
+      <div className="profile-controls">{profiles.length > 0 && <><select aria-label="پروفایل فعال" value={activeProfileId} onChange={e => void changeProfile(e.target.value)}>{profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select><button className="profile-add" onClick={() => void addProfile()} title="پروفایل جدید"><Plus size={14}/></button></>}</div>
       <div className="tabs">
         {tabs.map(t => <button key={t.id} className={`tab ${active === t.id ? 'selected' : ''}`} onClick={() => {
           setActive(t.id); setUrl(t.url); void window.cafeBrowser?.activateTab(t.id); if (t.url) void navigate(t.url, t.id); else { void window.cafeBrowser?.showBrowser(false, t.id); setSection('home'); }
