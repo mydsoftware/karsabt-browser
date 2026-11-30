@@ -2,6 +2,12 @@ package ir.cafebrowser.app
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.DownloadManager
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.webkit.CookieManager
+import org.json.JSONObject
 import android.os.Bundle
 import android.webkit.*
 import android.view.View
@@ -17,6 +23,34 @@ class MainActivity : Activity() {
     private lateinit var progress: ProgressBar
     private val browserViews = linkedMapOf<String, WebView>()
     private var activeTabId: String? = null
+    private val downloadManager by lazy { getSystemService(DOWNLOAD_SERVICE) as DownloadManager }
+    private val activeDownloads = linkedMapOf<Long, Triple<String, String, String>>()
+    private val downloadHandler = Handler(Looper.getMainLooper())
+    private val downloadPoller = object : Runnable {
+        override fun run() {
+            if (activeDownloads.isEmpty()) return
+            val ids = activeDownloads.keys.toLongArray()
+            val cursor = downloadManager.query(DownloadManager.Query().setFilterById(*ids))
+            cursor.use { c ->
+                while (c.moveToNext()) {
+                    val id = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_ID))
+                    val meta = activeDownloads[id] ?: continue
+                    val status = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                    val received = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                    val total = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                    val state = when (status) {
+                        DownloadManager.STATUS_SUCCESSFUL -> "completed"
+                        DownloadManager.STATUS_FAILED -> "interrupted"
+                        DownloadManager.STATUS_PAUSED -> "interrupted"
+                        else -> "progressing"
+                    }
+                    emitUiEvent("karsabt-download", JSONObject().put("id", id.toString()).put("url", meta.first).put("filename", meta.second).put("state", state).put("receivedBytes", received).put("totalBytes", total).put("startedAt", meta.third))
+                    if (status == DownloadManager.STATUS_SUCCESSFUL || status == DownloadManager.STATUS_FAILED) activeDownloads.remove(id)
+                }
+            }
+            if (activeDownloads.isNotEmpty()) downloadHandler.postDelayed(this, 500)
+        }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -80,7 +114,14 @@ class MainActivity : Activity() {
                 }
             }
         }
+        view.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ -> startDownload(url, userAgent, contentDisposition, mimeType) }
         view.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView?, url: String?) {
+                if (!url.isNullOrBlank() && (url.startsWith("https://") || url.startsWith("http://"))) {
+                    val title = view?.title ?: Uri.parse(url).host.orEmpty()
+                    emitUiEvent("karsabt-history", JSONObject().put("url", url).put("title", title).put("visitedAt", java.time.Instant.now().toString()))
+                }
+            }
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val scheme = request?.url?.scheme ?: return true
                 return scheme != "https" && scheme != "http"
@@ -97,6 +138,34 @@ class MainActivity : Activity() {
         activeTabId?.let { browserViews[it]?.visibility = View.GONE }
         activeTabId = id
         browserViews[id]?.visibility = View.VISIBLE
+    }
+
+    private fun emitUiEvent(name: String, payload: JSONObject) {
+        if (!::uiView.isInitialized) return
+        val safeName = if (name == "karsabt-history" || name == "karsabt-download") name else return
+        uiView.post {
+            uiView.evaluateJavascript("window.dispatchEvent(new CustomEvent('$safeName',{detail:$payload}))", null)
+        }
+    }
+
+    private fun startDownload(url: String, userAgent: String, contentDisposition: String?, mimeType: String?) {
+        runCatching {
+            val uri = Uri.parse(url)
+            if (uri.scheme != "https" && uri.scheme != "http") return
+            val filename = URLUtil.guessFileName(url, contentDisposition, mimeType)
+            val request = DownloadManager.Request(uri)
+                .setTitle(filename)
+                .setDescription("دریافت توسط Karsabt Browser")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, filename)
+            if (mimeType != null) request.setMimeType(mimeType)
+            if (userAgent.isNotBlank()) request.addRequestHeader("User-Agent", userAgent)
+            CookieManager.getInstance().getCookie(url)?.let { request.addRequestHeader("Cookie", it) }
+            val id = downloadManager.enqueue(request)
+            activeDownloads[id] = Triple(url, filename, java.time.Instant.now().toString())
+            downloadHandler.removeCallbacks(downloadPoller)
+            downloadPoller.run()
+        }
     }
 
     inner class CafeBridge {
