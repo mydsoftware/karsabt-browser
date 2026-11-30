@@ -4,7 +4,7 @@ contextBridge.exposeInMainWorld('cafeBrowser', Object.freeze({
   listProfiles: () => ipcRenderer.invoke('browser:profiles-list'),
   createProfile: (name) => ipcRenderer.invoke('browser:profiles-create', String(name)),
   switchProfile: (id) => ipcRenderer.invoke('browser:profiles-switch', String(id)),
-  createTab: (id) => ipcRenderer.invoke('browser:tab-create', String(id)),
+  createTab: (id, isPrivate = false) => ipcRenderer.invoke('browser:tab-create', String(id), Boolean(isPrivate)),
   activateTab: (id) => ipcRenderer.invoke('browser:tab-activate', String(id)),
   closeTab: (id) => ipcRenderer.invoke('browser:tab-close', String(id)),
   navigate: (url, id) => ipcRenderer.invoke('browser:navigate', url, String(id)),
