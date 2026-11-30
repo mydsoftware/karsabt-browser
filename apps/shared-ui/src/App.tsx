@@ -93,6 +93,7 @@ export default function App() {
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const [noticeFilter, setNoticeFilter] = useState('all');
   const [showBookmarkForm, setShowBookmarkForm] = useState(false);
+  const [editingBookmark, setEditingBookmark] = useState<{ groupId: string; bookmarkId: string } | null>(null);
   const [bookmarkTitle, setBookmarkTitle] = useState('');
   const [bookmarkUrl, setBookmarkUrl] = useState('');
   const [bookmarkGroup, setBookmarkGroup] = useState(defaultGroups[0].id);
@@ -171,10 +172,26 @@ export default function App() {
     if (!bookmarkTitle.trim() || !bookmarkUrl.trim()) return;
     let target = bookmarkUrl.trim();
     if (!/^https?:\/\//i.test(target)) target = 'https://' + target;
-    setGroups(old => old.map(g => g.id === bookmarkGroup ? {
-      ...g, items: [...g.items, { id: crypto.randomUUID(), title: bookmarkTitle.trim(), url: target }]
-    } : g));
+    if (editingBookmark) {
+      setGroups(old => old.map(g => g.id === editingBookmark.groupId ? {
+        ...g,
+        items: g.items.map(b => b.id === editingBookmark.bookmarkId ? { ...b, title: bookmarkTitle.trim(), url: target } : b)
+      } : g));
+    } else {
+      setGroups(old => old.map(g => g.id === bookmarkGroup ? {
+        ...g, items: [...g.items, { id: crypto.randomUUID(), title: bookmarkTitle.trim(), url: target }]
+      } : g));
+    }
+    setEditingBookmark(null);
     setBookmarkTitle(''); setBookmarkUrl(''); setShowBookmarkForm(false);
+  }
+
+  function editBookmark(groupId: string, bookmark: BookmarkItem) {
+    setEditingBookmark({ groupId, bookmarkId: bookmark.id });
+    setBookmarkGroup(groupId);
+    setBookmarkTitle(bookmark.title);
+    setBookmarkUrl(bookmark.url);
+    setShowBookmarkForm(true);
   }
 
   function addGroup(e: FormEvent) {
@@ -298,10 +315,10 @@ export default function App() {
           {showNoticeForm && <div className="modal-backdrop" onClick={() => setShowNoticeForm(false)}><form className="dialog" onSubmit={addNotice} onClick={e => e.stopPropagation()}><div className="dialog-head"><b>افزودن یادآور</b><button type="button" onClick={() => setShowNoticeForm(false)}><X/></button></div><label>عنوان یادآور<input autoFocus value={noticeTitle} onChange={e => setNoticeTitle(e.target.value)} required/></label><label>توضیحات<textarea value={noticeBody} onChange={e => setNoticeBody(e.target.value)}/></label><button className="primary-btn">ثبت یادآور</button></form></div>}
         </div>}
         {(section === 'bookmarks' || section === 'services') && <div className="module-view">
-          <div className="page-heading"><div><span className="eyebrow-dark">بانک سامانه‌ها</span><h1>{section === 'services' ? 'دسته‌بندی خدمات کافی‌نت' : 'مدیریت بوکمارک‌ها'}</h1><p>دسته‌بندی‌ها و میانبرهای خود را متناسب با خدمات کافی‌نت تنظیم کنید.</p></div><div className="heading-actions"><button className="outline-btn" onClick={() => setShowGroupForm(true)}><FolderPlus size={16}/> دسته جدید</button><button className="primary-btn" onClick={() => setShowBookmarkForm(true)}><Plus size={16}/> افزودن سامانه</button></div></div>
+          <div className="page-heading"><div><span className="eyebrow-dark">بانک سامانه‌ها</span><h1>{section === 'services' ? 'دسته‌بندی خدمات کافی‌نت' : 'مدیریت بوکمارک‌ها'}</h1><p>دسته‌بندی‌ها و میانبرهای خود را متناسب با خدمات کافی‌نت تنظیم کنید.</p></div><div className="heading-actions"><button className="outline-btn" onClick={() => setShowGroupForm(true)}><FolderPlus size={16}/> دسته جدید</button><button className="primary-btn" onClick={() => { setEditingBookmark(null); setBookmarkTitle(''); setBookmarkUrl(''); setBookmarkGroup(groups[0]?.id || ''); setShowBookmarkForm(true); }}><Plus size={16}/> افزودن سامانه</button></div></div>
           <div className="manage-search"><Search/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="جستجو در نام سامانه‌ها..."/><span>{allBookmarks.length} سامانه</span></div>
-          <div className="manage-groups">{filteredGroups.map(g => <section className="manage-group" key={g.id}><div className="manage-group-head"><div className="group-icon">{iconFor(g.icon)}</div><b>{g.title}</b><span>{g.items.length} مورد</span><button className="icon-btn" title="حذف دسته" onClick={() => { if (confirm('این دسته و میانبرهای آن حذف شود؟')) setGroups(old => old.filter(x => x.id !== g.id)); }}><Trash2 size={15}/></button></div><div className="manage-bookmarks">{g.items.map(b => <div className="manage-bookmark" key={b.id}><span className="site-favicon">{b.title.slice(0,1)}</span><div><b>{b.title}</b><small>{b.url}</small></div><button className="text-btn" onClick={() => void navigate(b.url)}>باز کردن</button><button className="icon-btn danger" title="حذف میانبر" onClick={() => removeBookmark(g.id, b.id)}><Trash2 size={15}/></button></div>)}</div></section>)}</div>
-          {showBookmarkForm && <div className="modal-backdrop" onClick={() => setShowBookmarkForm(false)}><form className="dialog" onSubmit={addBookmark} onClick={e => e.stopPropagation()}><div className="dialog-head"><b>افزودن سامانه</b><button type="button" onClick={() => setShowBookmarkForm(false)}><X/></button></div><label>نام سامانه<input autoFocus value={bookmarkTitle} onChange={e => setBookmarkTitle(e.target.value)} required/></label><label>نشانی اینترنتی<input value={bookmarkUrl} onChange={e => setBookmarkUrl(e.target.value)} required placeholder="https://example.ir"/></label><label>دسته‌بندی<select value={bookmarkGroup} onChange={e => setBookmarkGroup(e.target.value)}>{groups.map(g => <option value={g.id} key={g.id}>{g.title}</option>)}</select></label><button className="primary-btn">ذخیره سامانه</button></form></div>}
+          <div className="manage-groups">{filteredGroups.map(g => <section className="manage-group" key={g.id}><div className="manage-group-head"><div className="group-icon">{iconFor(g.icon)}</div><b>{g.title}</b><span>{g.items.length} مورد</span><button className="icon-btn" title="حذف دسته" onClick={() => { if (confirm('این دسته و میانبرهای آن حذف شود؟')) setGroups(old => old.filter(x => x.id !== g.id)); }}><Trash2 size={15}/></button></div><div className="manage-bookmarks">{g.items.map(b => <div className="manage-bookmark" key={b.id}><span className="site-favicon">{b.title.slice(0,1)}</span><div><b>{b.title}</b><small>{b.url}</small></div><button className="text-btn" onClick={() => void navigate(b.url)}>باز کردن</button><button className="icon-btn" title="ویرایش سامانه" onClick={() => editBookmark(g.id, b)}><Pencil size={15}/></button><button className="icon-btn danger" title="حذف میانبر" onClick={() => removeBookmark(g.id, b.id)}><Trash2 size={15}/></button></div>)}</div></section>)}</div>
+          {showBookmarkForm && <div className="modal-backdrop" onClick={() => setShowBookmarkForm(false)}><form className="dialog" onSubmit={addBookmark} onClick={e => e.stopPropagation()}><div className="dialog-head"><b>{editingBookmark ? 'ویرایش سامانه' : 'افزودن سامانه'}</b><button type="button" onClick={() => setShowBookmarkForm(false)}><X/></button></div><label>نام سامانه<input autoFocus value={bookmarkTitle} onChange={e => setBookmarkTitle(e.target.value)} required/></label><label>نشانی اینترنتی<input value={bookmarkUrl} onChange={e => setBookmarkUrl(e.target.value)} required placeholder="https://example.ir"/></label><label>دسته‌بندی<select value={bookmarkGroup} onChange={e => setBookmarkGroup(e.target.value)}>{groups.map(g => <option value={g.id} key={g.id}>{g.title}</option>)}</select></label><button className="primary-btn">{editingBookmark ? 'ذخیره تغییرات' : 'ذخیره سامانه'}</button></form></div>}
           {showGroupForm && <div className="modal-backdrop" onClick={() => setShowGroupForm(false)}><form className="dialog" onSubmit={addGroup} onClick={e => e.stopPropagation()}><div className="dialog-head"><b>ایجاد دسته‌بندی</b><button type="button" onClick={() => setShowGroupForm(false)}><X/></button></div><label>عنوان دسته<input autoFocus value={groupTitle} onChange={e => setGroupTitle(e.target.value)} required placeholder="مثلاً خدمات بانکی"/></label><button className="primary-btn">ایجاد دسته</button></form></div>}
         </div>}
         {section !== 'home' && section !== 'browser' && section !== 'notices' && section !== 'bookmarks' && section !== 'services' && <div className="module-placeholder"><div className="module-icon"><Sparkles/></div><h2>{sectionTitles[section] || (section === 'downloads' ? 'مدیریت دانلودها' : section === 'tools' ? 'ابزارهای کافی‌نت' : 'بخش جدید')}</h2><p>این بخش در نقشه توسعه قرار دارد و هنوز به ماژول عملیاتی متصل نشده است.</p><span className="status-pill">در حال توسعه</span></div>}
