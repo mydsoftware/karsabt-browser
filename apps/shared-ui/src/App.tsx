@@ -25,7 +25,7 @@ declare global {
       goForward: (id: number) => Promise<void>;
       reload: (id: number) => Promise<void>;
       showBrowser: (visible: boolean, id?: number) => Promise<void>;
-      openDownload?: (id: string) => Promise<void>;
+      openDownload?: (id: string, savedPath?: string) => Promise<void>;
       cancelDownload?: (id: string) => Promise<void>;
     };
   }
