@@ -83,6 +83,17 @@ function readStoredHistory(): HistoryEntry[] {
   return [];
 }
 
+
+function readStoredDownloads(): DownloadEntry[] {
+  try {
+    const raw = localStorage.getItem('karsabt.downloads');
+    if (!raw) return [];
+    const items = JSON.parse(raw) as DownloadEntry[];
+    if (!Array.isArray(items)) return [];
+    return items.slice(0, 500).map(item => item.state === 'progressing' ? { ...item, state: 'interrupted' } : item);
+  } catch { return []; }
+}
+
 function readStoredNotices(): Notice[] {
   try {
     const raw = localStorage.getItem('karsabt.notices');
@@ -100,7 +111,7 @@ export default function App() {
   const [notices, setNotices] = useState<Notice[]>(readStoredNotices);
   const [history, setHistory] = useState<HistoryEntry[]>(readStoredHistory);
   const [historySearch, setHistorySearch] = useState('');
-  const [downloads, setDownloads] = useState<DownloadEntry[]>([]);
+  const [downloads, setDownloads] = useState<DownloadEntry[]>(readStoredDownloads);
   const [query, setQuery] = useState('');
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const [noticeFilter, setNoticeFilter] = useState('all');
@@ -119,6 +130,7 @@ export default function App() {
   useEffect(() => { localStorage.setItem('karsabt.bookmarkGroups', JSON.stringify(groups)); }, [groups]);
   useEffect(() => { localStorage.setItem('karsabt.notices', JSON.stringify(notices)); }, [notices]);
   useEffect(() => { localStorage.setItem('karsabt.history', JSON.stringify(history.slice(0, 1000))); }, [history]);
+  useEffect(() => { localStorage.setItem('karsabt.downloads', JSON.stringify(downloads.slice(0, 500))); }, [downloads]);
   useEffect(() => {
     const receiveHistory = (event: Event) => {
       const entry = (event as CustomEvent<{ url: string; title: string; visitedAt: string }>).detail;
@@ -132,7 +144,7 @@ export default function App() {
     const receive = (event: Event) => {
       const item = (event as CustomEvent<DownloadEntry>).detail;
       if (!item?.id) return;
-      setDownloads(old => [item, ...old.filter(x => x.id !== item.id)]);
+      setDownloads(old => [{ ...old.find(x => x.id === item.id), ...item }, ...old.filter(x => x.id !== item.id)].slice(0, 500));
     };
     window.addEventListener('karsabt-download', receive);
     return () => window.removeEventListener('karsabt-download', receive);
@@ -361,8 +373,8 @@ export default function App() {
         </div>}
         {section !== 'home' && section !== 'browser' && section !== 'notices' && section !== 'bookmarks' && section !== 'services' && section !== 'history' && section !== 'downloads' && <div className="module-placeholder"><div className="module-icon"><Sparkles/></div><h2>{sectionTitles[section] || (section === 'downloads' ? 'مدیریت دانلودها' : section === 'tools' ? 'ابزارهای کافی‌نت' : 'بخش جدید')}</h2><p>این بخش در نقشه توسعه قرار دارد و هنوز به ماژول عملیاتی متصل نشده است.</p><span className="status-pill">در حال توسعه</span></div>}
         {section === 'downloads' && <div className="module-view">
-          <div className="page-heading"><div><span className="eyebrow-dark">مدیریت فایل‌ها</span><h1>دانلودها</h1><p>وضعیت دریافت فایل‌ها در این نشست مرورگر</p></div><button className="outline-btn" onClick={() => setDownloads([])}><Trash2 size={16}/> پاک‌سازی فهرست</button></div>
-          <div className="download-list">{downloads.length ? downloads.map(item => <article className="download-item" key={item.id}><div className="download-icon"><Download size={19}/></div><div className="download-copy"><b>{item.filename}</b><small dir="ltr">{item.url}</small><div className="download-progress"><span style={{ width: item.totalBytes > 0 ? Math.min(100, item.receivedBytes / item.totalBytes * 100) + '%' : item.state === 'completed' ? '100%' : '0%' }}/></div><small>{item.state === 'completed' ? 'تکمیل شد' : item.state === 'interrupted' ? 'متوقف شد' : item.state === 'cancelled' ? 'لغو شد' : 'در حال دریافت'} · {item.totalBytes > 0 ? Math.round(item.receivedBytes / item.totalBytes * 100) + '%' : 'در حال دریافت اطلاعات حجم'}</small></div>{item.state === 'completed' && item.savePath && <button className="text-btn" onClick={() => void window.cafeBrowser?.openDownload?.(item.id)}>بازکردن فایل</button>}{item.state === 'progressing' && <button className="icon-btn danger" title="لغو دانلود" onClick={() => void window.cafeBrowser?.cancelDownload?.(item.id)}><X size={15}/></button>}</article>) : <div className="empty-state large"><Download size={28}/><b>هنوز فایلی دانلود نشده است</b><p>دانلود فایل از صفحات وب در این بخش نمایش داده می‌شود.</p></div>}</div>
+          <div className="page-heading"><div><span className="eyebrow-dark">مدیریت فایل‌ها</span><h1>دانلودها</h1><p>سوابق دانلود روی همین دستگاه ذخیره می‌شوند و پس از اجرای مجدد باقی می‌مانند</p></div><button className="outline-btn" onClick={() => setDownloads([])}><Trash2 size={16}/> پاک‌سازی فهرست</button></div>
+          <div className="download-list">{downloads.length ? downloads.map(item => <article className="download-item" key={item.id}><div className="download-icon"><Download size={19}/></div><div className="download-copy"><b>{item.filename}</b><small dir="ltr">{item.url}</small><div className="download-progress"><span style={{ width: item.totalBytes > 0 ? Math.min(100, item.receivedBytes / item.totalBytes * 100) + '%' : item.state === 'completed' ? '100%' : '0%' }}/></div><small>{item.state === 'completed' ? 'تکمیل شد' : item.state === 'interrupted' ? 'متوقف شد' : item.state === 'cancelled' ? 'لغو شد' : 'در حال دریافت'} · {item.totalBytes > 0 ? Math.round(item.receivedBytes / item.totalBytes * 100) + '%' : 'در حال دریافت اطلاعات حجم'}</small></div>{item.state === 'completed' && item.savePath && <button className="text-btn" onClick={() => void window.cafeBrowser?.openDownload?.(item.id, item.savePath)}>بازکردن فایل</button>}{item.state === 'progressing' && <button className="icon-btn danger" title="لغو دانلود" onClick={() => void window.cafeBrowser?.cancelDownload?.(item.id)}><X size={15}/></button>}</article>) : <div className="empty-state large"><Download size={28}/><b>هنوز فایلی دانلود نشده است</b><p>دانلود فایل از صفحات وب در این بخش نمایش داده می‌شود.</p></div>}</div>
         </div>}
         {section === 'history' && <div className="module-view">
           <div className="page-heading"><div><span className="eyebrow-dark">سوابق مرور وب</span><h1>تاریخچه بازدیدها</h1><p>نشانی‌هایی که از طریق نوار آدرس یا میانبرهای مرورگر باز کرده‌اید، روی همین دستگاه ذخیره می‌شوند.</p></div><button className="outline-btn" onClick={() => { if (confirm('تمام تاریخچه بازدیدها پاک شود؟')) setHistory([]); }}><Trash2 size={16}/> پاک‌سازی تاریخچه</button></div>
