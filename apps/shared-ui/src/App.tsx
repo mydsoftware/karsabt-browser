@@ -21,6 +21,7 @@ declare global {
       listProfiles?: () => Promise<{ activeProfileId: string; profiles: BrowserProfile[] } | null>;
       createProfile?: (name: string) => Promise<BrowserProfile | null>;
       switchProfile?: (id: string) => Promise<{ activeProfileId: string; profiles: BrowserProfile[] } | null>;
+      deleteProfile?: (id: string) => Promise<{ activeProfileId: string; profiles: BrowserProfile[] } | null>;
       createTab: (id: number, isPrivate?: boolean) => Promise<boolean>;
       openPrivateBrowser?: () => Promise<boolean>;
       activateTab: (id: number) => Promise<boolean>;
@@ -180,6 +181,18 @@ export default function App() {
     await changeProfile(profile.id);
   }
 
+  async function removeProfile() {
+    if (!activeProfileId || !window.cafeBrowser?.deleteProfile) return;
+    const profile = profiles.find(item => item.id === activeProfileId);
+    if (!profile || !window.confirm("پروفایل «" + profile.name + "» و تمام کوکی‌ها، نشست‌ها و داده‌های وب آن حذف شود؟")) return;
+    const result = await window.cafeBrowser.deleteProfile(activeProfileId);
+    if (!result) { window.alert("حذف پروفایل انجام نشد."); return; }
+    setProfiles(result.profiles);
+    setActiveProfileId(result.activeProfileId);
+    localStorage.setItem('karsabt.activeProfile', result.activeProfileId);
+    if (result.activeProfileId) window.location.reload();
+  }
+
   const unreadCount = notices.filter(n => !n.read).length;
   const filteredHistory = history.filter(item => !historySearch || (item.title + ' ' + item.url).toLowerCase().includes(historySearch.toLowerCase()));
   const allBookmarks = groups.flatMap(g => g.items);
@@ -327,7 +340,7 @@ export default function App() {
   return <div className="app-shell" dir="rtl">
     <header className="topbar">
       <div className="brand"><div className="brand-mark">ک</div><div><b>Karsabt Browser</b><small>مرورگر تخصصی کافی‌نت</small></div></div>
-      <div className="profile-controls">{profiles.length > 0 && <select aria-label="پروفایل فعال" value={activeProfileId} onChange={e => void changeProfile(e.target.value)}>{profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select>}<button className="profile-add" onClick={() => void changeProfile(activeProfileId)} title="بازکردن پروفایل فعال"><ExternalLink size={14}/></button><button className="profile-add" onClick={() => void addProfile()} title="پروفایل جدید"><Plus size={14}/></button></div>
+      <div className="profile-controls">{profiles.length > 0 && <select aria-label="پروفایل فعال" value={activeProfileId} onChange={e => void changeProfile(e.target.value)}>{profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select>}{profiles.length > 0 && window.cafeBrowser?.deleteProfile && <button className="profile-add" onClick={() => void removeProfile()} title="حذف پروفایل فعال"><Trash2 size={14}/></button>}<button className="profile-add" onClick={() => void changeProfile(activeProfileId)} title="بازکردن پروفایل فعال"><ExternalLink size={14}/></button><button className="profile-add" onClick={() => void addProfile()} title="پروفایل جدید"><Plus size={14}/></button></div>
       <div className="tabs">
         {tabs.map(t => <button key={t.id} className={`tab ${active === t.id ? 'selected' : ''}`} onClick={() => {
           setActive(t.id); setUrl(t.url); void window.cafeBrowser?.activateTab(t.id); if (t.url) void navigate(t.url, t.id); else { void window.cafeBrowser?.showBrowser(false, t.id); setSection('home'); }
