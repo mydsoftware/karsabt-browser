@@ -175,7 +175,7 @@ export default function App() {
     const name = window.prompt('نام پروفایل جدید را وارد کنید:');
     if (!name?.trim()) return;
     const profile = await window.cafeBrowser?.createProfile?.(name.trim());
-    if (!profile) return;
+    if (!profile) { window.alert("ایجاد پروفایل انجام نشد؛ ممکن است ظرفیت چهار پروفایل اندروید تکمیل شده باشد."); return; }
     setProfiles(old => [...old, profile]);
     await changeProfile(profile.id);
   }
@@ -327,7 +327,7 @@ export default function App() {
   return <div className="app-shell" dir="rtl">
     <header className="topbar">
       <div className="brand"><div className="brand-mark">ک</div><div><b>Karsabt Browser</b><small>مرورگر تخصصی کافی‌نت</small></div></div>
-      <div className="profile-controls">{profiles.length > 0 && <><select aria-label="پروفایل فعال" value={activeProfileId} onChange={e => void changeProfile(e.target.value)}>{profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select><button className="profile-add" onClick={() => void addProfile()} title="پروفایل جدید"><Plus size={14}/></button></>}</div>
+      <div className="profile-controls">{profiles.length > 0 && <select aria-label="پروفایل فعال" value={activeProfileId} onChange={e => void changeProfile(e.target.value)}>{profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select>}<button className="profile-add" onClick={() => void addProfile()} title="پروفایل جدید"><Plus size={14}/></button></div>
       <div className="tabs">
         {tabs.map(t => <button key={t.id} className={`tab ${active === t.id ? 'selected' : ''}`} onClick={() => {
           setActive(t.id); setUrl(t.url); void window.cafeBrowser?.activateTab(t.id); if (t.url) void navigate(t.url, t.id); else { void window.cafeBrowser?.showBrowser(false, t.id); setSection('home'); }
