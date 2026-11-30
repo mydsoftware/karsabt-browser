@@ -87,6 +87,7 @@ class MainActivity : Activity() {
             }
         }
         root.addView(view, browserLayoutParams())
+        root.bringChildToFront(progress)
         view.visibility = View.GONE
         browserViews[id] = view
         return view
