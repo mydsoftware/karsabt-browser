@@ -1,4 +1,4 @@
-name: بررسی رابط و هسته مرورگر
+name: بررسی، ساخت و بسته‌بندی Karsabt Browser
 on:
   push:
     paths: ['apps/shared-ui/**', 'apps/desktop/**', 'apps/android/**', 'packages/**', '.github/workflows/shared-ui.yml']
@@ -25,7 +25,7 @@ jobs:
         working-directory: apps/shared-ui
 
   android-debug:
-    name: ساخت نسخه آزمایشی Android
+    name: ساخت APK آزمایشی Android
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -38,3 +38,38 @@ jobs:
           gradle-version: '8.9'
       - name: ساخت APK آزمایشی
         run: gradle --no-daemon -p apps/android assembleDebug
+      - name: بارگذاری APK برای دریافت
+        uses: actions/upload-artifact@v4
+        with:
+          name: Karsabt-Browser-Android-Debug
+          path: apps/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  windows-installer:
+    name: ساخت نصب‌کننده Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: نصب وابستگی‌های رابط
+        run: npm install
+        working-directory: apps/shared-ui
+      - name: ساخت رابط مشترک
+        run: npm run build
+        working-directory: apps/shared-ui
+      - name: نصب وابستگی‌های دسکتاپ
+        run: npm install
+        working-directory: apps/desktop
+      - name: بسته‌بندی نصب‌کننده ویندوز
+        run: npm run dist
+        working-directory: apps/desktop
+      - name: بارگذاری نصب‌کننده
+        uses: actions/upload-artifact@v4
+        with:
+          name: Karsabt-Browser-Windows-Installer
+          path: apps/desktop/release/*.exe
+          if-no-files-found: error
+          retention-days: 14
