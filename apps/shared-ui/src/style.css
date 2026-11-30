@@ -19,3 +19,5 @@
 
 /* پروفایل‌های مرورگر */
 .profile-controls{display:flex;align-items:center;gap:5px;margin-inline:8px;flex:none}.profile-controls select{max-width:145px;border:1px solid #dfe8ed;border-radius:8px;background:#fff;padding:7px 8px;color:#40596b;font:inherit;font-size:10px}.profile-add{width:29px;height:29px;border:1px solid #dfe8ed;border-radius:8px;background:#fff;color:#168b8d;display:grid;place-items:center;cursor:pointer}@media(max-width:720px){.profile-controls{margin-inline:2px}.profile-controls select{max-width:92px;font-size:9px}}
+
+.private-tab-add{color:#d5a34c;background:#213e56;border:1px solid #456078}.private-tab-add:hover{background:#34536b;color:#ffe0a0}.tab:has(+ .private-tab-add){border-inline-end:1px solid #456078}
