@@ -12,6 +12,8 @@ let activeTabId = null;
 let activeProfileId = 'default';
 let browserProfiles = [{ id: 'default', name: 'پروفایل اصلی', createdAt: new Date().toISOString() }];
 const downloadSessions = new WeakSet();
+const privateTabIds = new Set();
+let privateSessionPartition = null;
 function profilesFile() { return path.join(app.getPath('userData'), 'browser-profiles.json'); }
 function loadProfiles() {
   try {
@@ -27,7 +29,11 @@ function saveProfiles() {
   fs.mkdirSync(path.dirname(profilesFile()), { recursive: true });
   fs.writeFileSync(profilesFile(), JSON.stringify({ activeProfileId, profiles: browserProfiles }, null, 2), { mode: 0o600 });
 }
-function getProfileSession() { return session.fromPartition('persist:karsabt-profile-' + activeProfileId); }
+function getProfileSession(isPrivate = false) {
+  if (!isPrivate) return session.fromPartition('persist:karsabt-profile-' + activeProfileId);
+  if (!privateSessionPartition) privateSessionPartition = 'karsabt-private-' + randomUUID();
+  return session.fromPartition(privateSessionPartition);
+}
 function attachDownloadListener(browserSession) {
   if (downloadSessions.has(browserSession)) return;
   downloadSessions.add(browserSession);
@@ -68,24 +74,30 @@ function normalizeUrl(raw) {
   if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('فقط HTTP و HTTPS مجاز است');
   return parsed.toString();
 }
-function createBrowserTab(id) {
+function createBrowserTab(id, isPrivate = false) {
   const key = String(id);
   if (browserTabs.has(key)) return browserTabs.get(key);
-  const browserSession = getProfileSession();
-  attachDownloadListener(browserSession);
+  const browserSession = getProfileSession(isPrivate);
+  if (isPrivate) {
+    privateTabIds.add(key);
+    browserSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+    browserSession.on('will-download', (_event, item) => item.cancel());
+  } else {
+    attachDownloadListener(browserSession);
+  }
   const view = new WebContentsView({
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
-      partition: 'persist:karsabt-profile-' + activeProfileId
+      partition: isPrivate ? privateSessionPartition : 'persist:karsabt-profile-' + activeProfileId
     }
   });
   win.contentView.addChildView(view);
   view.setBounds(browserBounds());
   view.setVisible(false);
   const publishHistory = (_event, target) => {
-    if (win && !win.isDestroyed()) win.webContents.send('browser:history', { url: target, title: view.webContents.getTitle() || new URL(target).hostname, visitedAt: new Date().toISOString() });
+    if (!isPrivate && win && !win.isDestroyed()) win.webContents.send('browser:history', { url: target, title: view.webContents.getTitle() || new URL(target).hostname, visitedAt: new Date().toISOString() });
   };
   view.webContents.on('did-navigate', publishHistory);
   view.webContents.on('did-navigate-in-page', publishHistory);
@@ -122,6 +134,12 @@ function closeBrowserTab(id) {
   if (win && !win.isDestroyed()) win.contentView.removeChildView(view);
   view.webContents.close();
   browserTabs.delete(key);
+  if (privateTabIds.delete(key) && privateTabIds.size === 0 && privateSessionPartition) {
+    const expiredPartition = privateSessionPartition;
+    privateSessionPartition = null;
+    const expiredSession = session.fromPartition(expiredPartition);
+    void Promise.allSettled([expiredSession.clearStorageData(), expiredSession.clearCache()]);
+  }
   if (activeTabId === key) activeTabId = null;
 }
 function switchActiveProfile(profileId) {
@@ -174,9 +192,9 @@ ipcMain.handle('browser:profiles-create', (event, name) => {
   browserProfiles.push(profile); saveProfiles(); return profile;
 });
 ipcMain.handle('browser:profiles-switch', (event, id) => { if (!trustedUi(event)) return null; return switchActiveProfile(String(id)); });
-ipcMain.handle('browser:tab-create', (event, id) => {
+ipcMain.handle('browser:tab-create', (event, id, isPrivate = false) => {
   if (!trustedUi(event)) return false;
-  createBrowserTab(id);
+  createBrowserTab(id, Boolean(isPrivate));
   return true;
 });
 ipcMain.handle('browser:tab-activate', (event, id) => {
