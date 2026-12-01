@@ -1,9 +1,12 @@
 name: بررسی، ساخت و بسته‌بندی Karsabt Browser
 on:
   push:
+    tags: ['v*']
     paths: ['apps/shared-ui/**', 'apps/desktop/**', 'apps/android/**', 'packages/**', '.github/workflows/shared-ui.yml']
   pull_request:
     paths: ['apps/shared-ui/**', 'apps/desktop/**', 'apps/android/**', 'packages/**', '.github/workflows/shared-ui.yml']
+permissions:
+  contents: write
 jobs:
   desktop-and-ui:
     name: ساخت رابط و بررسی پوسته دسکتاپ
@@ -76,8 +79,13 @@ jobs:
       - name: نصب وابستگی‌های دسکتاپ
         run: npm install
         working-directory: apps/desktop
-      - name: بسته‌بندی نصب‌کننده ویندوز
-        run: npm run dist
+      - name: بسته‌بندی و انتشار نسخه ویندوز در GitHub Releases
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq 'tag') { npm run dist -- --publish always }
+          else { npm run dist }
         working-directory: apps/desktop
       - name: بارگذاری نصب‌کننده
         uses: actions/upload-artifact@v4
