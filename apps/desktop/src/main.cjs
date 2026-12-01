@@ -218,6 +218,21 @@ function createWindow() {
   });
 }
 
+ipcMain.handle('browser:site-data-clear', async event => {
+  if (!trustedUi(event)) return false;
+  try {
+    const browserSession = session.fromPartition('persist:karsabt-profile-' + activeProfileId);
+    await Promise.all([
+      browserSession.clearStorageData(),
+      browserSession.clearCache(),
+      browserSession.clearAuthCache()
+    ]);
+    return true;
+  } catch (error) {
+    logDiagnostic('site-data-clear-failed', error instanceof Error ? error.message : String(error));
+    return false;
+  }
+});
 ipcMain.handle('browser:diagnostics-read', event => {
   if (!trustedUi(event)) return '';
   try {
