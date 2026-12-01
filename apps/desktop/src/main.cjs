@@ -22,7 +22,7 @@ function logDiagnostic(eventName, detail = '') {
     const file = diagnosticsFile();
     fs.mkdirSync(path.dirname(file), { recursive: true });
     if (fs.existsSync(file) && fs.statSync(file).size > 512 * 1024) fs.writeFileSync(file, '');
-    const safeDetail = String(detail).replace(/https?:\/\/[^\s]+/gi, '[url]').slice(0, 800);
+    const safeDetail = String(detail).split(' ').filter(part => !part.startsWith('http://') && !part.startsWith('https://')).join(' ').slice(0, 800);
     fs.appendFileSync(file, `[${new Date().toISOString()}] ${String(eventName).slice(0, 80)} ${safeDetail}\n`, { mode: 0o600 });
   } catch { /* diagnostics must never interrupt browser operation */ }
 }
