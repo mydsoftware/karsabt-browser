@@ -1,6 +1,8 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('cafeBrowser', Object.freeze({
+  readDiagnostics: () => ipcRenderer.invoke('browser:diagnostics-read'),
+  clearDiagnostics: () => ipcRenderer.invoke('browser:diagnostics-clear'),
   listProfiles: () => ipcRenderer.invoke('browser:profiles-list'),
   createProfile: (name) => ipcRenderer.invoke('browser:profiles-create', String(name)),
   switchProfile: (id) => ipcRenderer.invoke('browser:profiles-switch', String(id)),
