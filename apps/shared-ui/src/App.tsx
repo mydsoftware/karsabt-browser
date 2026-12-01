@@ -8,7 +8,9 @@ import {
 } from 'lucide-react';
 
 type Tab = { id: number; title: string; url: string; isPrivate?: boolean };
-type BrowserProfile = { id: string; name: string; createdAt: string };
+type BrowserProfile = { id: string; name: string; createdAt: string; slot?: number };
+type ProfileTabInfo = { id: number; title: string; url: string };
+type ProfileTabsSnapshot = { slot: number; tabs: ProfileTabInfo[]; activeTabId: number; updatedAt?: number };
 type BookmarkItem = { id: string; title: string; url: string; description?: string; pinned?: boolean };
 type BookmarkGroup = { id: string; title: string; icon: string; items: BookmarkItem[] };
 type Notice = { id: string; title: string; body: string; category: string; date: string; read: boolean; priority: 'normal' | 'high' };
@@ -22,6 +24,8 @@ declare global {
       createProfile?: (name: string) => Promise<BrowserProfile | null>;
       switchProfile?: (id: string) => Promise<{ activeProfileId: string; profiles: BrowserProfile[] } | null>;
       deleteProfile?: (id: string) => Promise<{ activeProfileId: string; profiles: BrowserProfile[] } | null>;
+      listProfileTabs?: (slot: number) => Promise<ProfileTabsSnapshot | null>;
+      controlProfileTab?: (slot: number, command: string, tabId?: number, url?: string) => Promise<boolean>;
       createTab: (id: number, isPrivate?: boolean) => Promise<boolean>;
       openPrivateBrowser?: () => Promise<boolean>;
       activateTab: (id: number) => Promise<boolean>;
@@ -113,6 +117,8 @@ function readStoredNotices(): Notice[] {
 export default function App() {
   const [url, setUrl] = useState('');
   const [profiles, setProfiles] = useState<BrowserProfile[]>([]);
+  const [profileTabs, setProfileTabs] = useState<ProfileTabsSnapshot | null>(null);
+  const [profileTabsLoading, setProfileTabsLoading] = useState(false);
   const [activeProfileId, setActiveProfileId] = useState(localStorage.getItem('karsabt.activeProfile') || 'default');
   const [tabs, setTabs] = useState<Tab[]>([{ id: 1, title: 'صفحه اصلی', url: '' }]);
   const [active, setActive] = useState(1);
@@ -165,6 +171,21 @@ export default function App() {
       if (result) { setProfiles(result.profiles); setActiveProfileId(result.activeProfileId); localStorage.setItem('karsabt.activeProfile', result.activeProfileId); }
     });
   }, []);
+  async function refreshProfileTabs() {
+    const profile = profiles.find(item => item.id === activeProfileId);
+    if (!profile?.slot || !window.cafeBrowser?.listProfileTabs) { setProfileTabs(null); return; }
+    setProfileTabsLoading(true);
+    try { setProfileTabs(await window.cafeBrowser.listProfileTabs(profile.slot)); }
+    finally { setProfileTabsLoading(false); }
+  }
+
+  async function controlProfileTab(command: string, tabId = -1, url = '') {
+    const profile = profiles.find(item => item.id === activeProfileId);
+    if (!profile?.slot || !window.cafeBrowser?.controlProfileTab) return;
+    await window.cafeBrowser.controlProfileTab(profile.slot, command, tabId, url);
+    window.setTimeout(() => { void refreshProfileTabs(); }, 600);
+  }
+
   async function changeProfile(id: string) {
     if (!id) return;
     const result = await window.cafeBrowser?.switchProfile?.(id);
@@ -205,7 +226,8 @@ export default function App() {
   );
 
   const sectionTitles: Record<string, string> = {
-    services: 'خدمات کافی‌نت', customers: 'مدیریت مشتریان', orders: 'مدیریت سفارش‌ها',
+    services: 'خدمات کافی‌نت',
+    'profile-tabs': 'مدیریت تب‌های پروفایل', customers: 'مدیریت مشتریان', orders: 'مدیریت سفارش‌ها',
     documents: 'مدیریت اسناد', assistant: 'دستیار هوشمند', settings: 'تنظیمات',
     notices: 'مرکز اعلان‌ها', bookmarks: 'مدیریت بوکمارک‌ها', history: 'تاریخچه بازدیدها', downloads: 'مدیریت دانلودها'
   };
@@ -340,7 +362,7 @@ export default function App() {
   return <div className="app-shell" dir="rtl">
     <header className="topbar">
       <div className="brand"><div className="brand-mark">ک</div><div><b>Karsabt Browser</b><small>مرورگر تخصصی کافی‌نت</small></div></div>
-      <div className="profile-controls">{profiles.length > 0 && <select aria-label="پروفایل فعال" value={activeProfileId} onChange={e => void changeProfile(e.target.value)}>{profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select>}{profiles.length > 0 && window.cafeBrowser?.deleteProfile && <button className="profile-add" onClick={() => void removeProfile()} title="حذف پروفایل فعال"><Trash2 size={14}/></button>}<button className="profile-add" onClick={() => void changeProfile(activeProfileId)} title="بازکردن پروفایل فعال"><ExternalLink size={14}/></button><button className="profile-add" onClick={() => void addProfile()} title="پروفایل جدید"><Plus size={14}/></button></div>
+      <div className="profile-controls">{profiles.length > 0 && <select aria-label="پروفایل فعال" value={activeProfileId} onChange={e => void changeProfile(e.target.value)}>{profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select>}{profiles.length > 0 && window.cafeBrowser?.deleteProfile && <button className="profile-add" onClick={() => void removeProfile()} title="حذف پروفایل فعال"><Trash2 size={14}/></button>}<button className="profile-add" onClick={() => { nav('profile-tabs'); void refreshProfileTabs(); }} title="مدیریت تب‌های پروفایل"><Grid2X2 size={14}/></button><button className="profile-add" onClick={() => void changeProfile(activeProfileId)} title="بازکردن پروفایل فعال"><ExternalLink size={14}/></button><button className="profile-add" onClick={() => void addProfile()} title="پروفایل جدید"><Plus size={14}/></button></div>
       <div className="tabs">
         {tabs.map(t => <button key={t.id} className={`tab ${active === t.id ? 'selected' : ''}`} onClick={() => {
           setActive(t.id); setUrl(t.url); void window.cafeBrowser?.activateTab(t.id); if (t.url) void navigate(t.url, t.id); else { void window.cafeBrowser?.showBrowser(false, t.id); setSection('home'); }
@@ -439,7 +461,7 @@ export default function App() {
           {showBookmarkForm && <div className="modal-backdrop" onClick={() => setShowBookmarkForm(false)}><form className="dialog" onSubmit={addBookmark} onClick={e => e.stopPropagation()}><div className="dialog-head"><b>{editingBookmark ? 'ویرایش سامانه' : 'افزودن سامانه'}</b><button type="button" onClick={() => setShowBookmarkForm(false)}><X/></button></div><label>نام سامانه<input autoFocus value={bookmarkTitle} onChange={e => setBookmarkTitle(e.target.value)} required/></label><label>نشانی اینترنتی<input value={bookmarkUrl} onChange={e => setBookmarkUrl(e.target.value)} required placeholder="https://example.ir"/></label><label>دسته‌بندی<select value={bookmarkGroup} onChange={e => setBookmarkGroup(e.target.value)}>{groups.map(g => <option value={g.id} key={g.id}>{g.title}</option>)}</select></label><button className="primary-btn">{editingBookmark ? 'ذخیره تغییرات' : 'ذخیره سامانه'}</button></form></div>}
           {showGroupForm && <div className="modal-backdrop" onClick={() => setShowGroupForm(false)}><form className="dialog" onSubmit={addGroup} onClick={e => e.stopPropagation()}><div className="dialog-head"><b>ایجاد دسته‌بندی</b><button type="button" onClick={() => setShowGroupForm(false)}><X/></button></div><label>عنوان دسته<input autoFocus value={groupTitle} onChange={e => setGroupTitle(e.target.value)} required placeholder="مثلاً خدمات بانکی"/></label><button className="primary-btn">ایجاد دسته</button></form></div>}
         </div>}
-        {section !== 'home' && section !== 'browser' && section !== 'notices' && section !== 'bookmarks' && section !== 'services' && section !== 'history' && section !== 'downloads' && <div className="module-placeholder"><div className="module-icon"><Sparkles/></div><h2>{sectionTitles[section] || (section === 'downloads' ? 'مدیریت دانلودها' : section === 'tools' ? 'ابزارهای کافی‌نت' : 'بخش جدید')}</h2><p>این بخش در نقشه توسعه قرار دارد و هنوز به ماژول عملیاتی متصل نشده است.</p><span className="status-pill">در حال توسعه</span></div>}
+        {section !== 'home' && section !== 'browser' && section !== 'notices' && section !== 'bookmarks' && section !== 'services' && section !== 'history' && section !== 'downloads' && section !== 'profile-tabs' && <div className="module-placeholder"><div className="module-icon"><Sparkles/></div><h2>{sectionTitles[section] || (section === 'downloads' ? 'مدیریت دانلودها' : section === 'tools' ? 'ابزارهای کافی‌نت' : 'بخش جدید')}</h2><p>این بخش در نقشه توسعه قرار دارد و هنوز به ماژول عملیاتی متصل نشده است.</p><span className="status-pill">در حال توسعه</span></div>}
         {section === 'downloads' && <div className="module-view">
           <div className="page-heading"><div><span className="eyebrow-dark">مدیریت فایل‌ها</span><h1>دانلودها</h1><p>سوابق دانلود روی همین دستگاه ذخیره می‌شوند و پس از اجرای مجدد باقی می‌مانند</p></div><button className="outline-btn" onClick={() => setDownloads([])}><Trash2 size={16}/> پاک‌سازی فهرست</button></div>
           <div className="download-list">{downloads.length ? downloads.map(item => <article className="download-item" key={item.id}><div className="download-icon"><Download size={19}/></div><div className="download-copy"><b>{item.filename}</b><small dir="ltr">{item.url}</small><div className="download-progress"><span style={{ width: item.totalBytes > 0 ? Math.min(100, item.receivedBytes / item.totalBytes * 100) + '%' : item.state === 'completed' ? '100%' : '0%' }}/></div><small>{item.state === 'completed' ? 'تکمیل شد' : item.state === 'interrupted' ? 'متوقف شد' : item.state === 'cancelled' ? 'لغو شد' : 'در حال دریافت'} · {item.totalBytes > 0 ? Math.round(item.receivedBytes / item.totalBytes * 100) + '%' : 'در حال دریافت اطلاعات حجم'}</small></div>{item.state === 'completed' && item.savePath && <button className="text-btn" onClick={() => void window.cafeBrowser?.openDownload?.(item.id, item.savePath)}>بازکردن فایل</button>}{item.state === 'progressing' && <button className="icon-btn danger" title="لغو دانلود" onClick={() => void window.cafeBrowser?.cancelDownload?.(item.id)}><X size={15}/></button>}</article>) : <div className="empty-state large"><Download size={28}/><b>هنوز فایلی دانلود نشده است</b><p>دانلود فایل از صفحات وب در این بخش نمایش داده می‌شود.</p></div>}</div>
@@ -448,6 +470,28 @@ export default function App() {
           <div className="page-heading"><div><span className="eyebrow-dark">سوابق مرور وب</span><h1>تاریخچه بازدیدها</h1><p>نشانی‌هایی که از طریق نوار آدرس یا میانبرهای مرورگر باز کرده‌اید، روی همین دستگاه ذخیره می‌شوند.</p></div><button className="outline-btn" onClick={() => { if (confirm('تمام تاریخچه بازدیدها پاک شود؟')) setHistory([]); }}><Trash2 size={16}/> پاک‌سازی تاریخچه</button></div>
           <div className="manage-search"><Search/><input value={historySearch} onChange={e => setHistorySearch(e.target.value)} placeholder="جستجو در عنوان یا نشانی..."/><span>{filteredHistory.length} بازدید</span></div>
           <div className="history-list">{filteredHistory.length ? filteredHistory.map(item => <article className="history-item" key={item.id}><div className="history-icon"><History size={18}/></div><div className="history-copy"><b>{item.title}</b><small dir="ltr">{item.url}</small><small>{new Date(item.visitedAt).toLocaleString('fa-IR')}</small></div><button className="text-btn" onClick={() => void navigate(item.url)}>باز کردن</button><button className="icon-btn danger" title="حذف از تاریخچه" onClick={() => setHistory(old => old.filter(x => x.id !== item.id))}><Trash2 size={15}/></button></article>) : <div className="empty-state large"><History size={28}/><b>تاریخچه‌ای برای نمایش وجود ندارد</b><p>پس از باز کردن وب‌سایت‌ها، سوابق مرور در این بخش ثبت می‌شوند.</p></div>}</div>
+        </div>}
+        {section === 'profile-tabs' && <div className="module-view">
+          <div className="page-heading"><div><span className="eyebrow-dark">کنترل مرورگرهای ایزوله</span><h1>تب‌های پروفایل</h1><p>داشبورد فقط عنوان و نشانی تب‌ها را می‌بیند؛ کوکی‌ها و داده‌های وب در فرایند مستقل پروفایل باقی می‌مانند.</p></div><button className="outline-btn" onClick={() => void refreshProfileTabs()}><RotateCw size={16}/> تازه‌سازی</button></div>
+          {profiles.length === 0 ? <div className="empty-state large">ابتدا یک پروفایل مستقل بسازید.</div> : <div className="manage-groups">
+            {profiles.map(profile => <section className="manage-group" key={profile.id}>
+              <div className="manage-group-head"><div className="group-icon"><Users size={18}/></div><b>{profile.name}</b><span>پروفایل {profile.slot || '—'}</span><button className="text-btn" onClick={() => void changeProfile(profile.id)}>بازکردن مرورگر</button></div>
+              {profile.id === activeProfileId && <div className="manage-bookmarks">
+                {(profileTabs?.tabs || []).map(tab => <div className="manage-bookmark" key={tab.id}>
+                  <span className="site-favicon">{tab.title.slice(0,1)}</span><div><b>{tab.title || 'تب بدون عنوان'}</b><small dir="ltr">{tab.url}</small></div>
+                  <button className="text-btn" onClick={() => void controlProfileTab('activate', tab.id)}>فعال‌سازی</button>
+                  <button className="icon-btn danger" title="بستن تب" onClick={() => void controlProfileTab('close', tab.id)}><X size={15}/></button>
+                </div>)}
+                {profileTabsLoading && <small>در حال دریافت فهرست تب‌ها…</small>}
+                {!profileTabsLoading && (!profileTabs || profileTabs.tabs.length === 0) && <small>هنوز اطلاعات تب‌ها دریافت نشده است؛ مرورگر پروفایل را باز کنید و دوباره تازه‌سازی کنید.</small>}
+              </div>}
+              {profile.id === activeProfileId && <div className="heading-actions" style={{padding:'10px 14px'}}>
+                <button className="outline-btn" onClick={() => void controlProfileTab('new')}>تب جدید</button>
+                <button className="outline-btn" onClick={() => void controlProfileTab('back')}>بازگشت</button>
+                <button className="outline-btn" onClick={() => void controlProfileTab('reload')}>بارگذاری مجدد</button>
+              </div>}
+            </section>)}
+          </div>}
         </div>}
         {section === 'browser' && <div className="browser-placeholder"><div className="browser-placeholder-icon"><Search size={30}/></div><h2>فضای مرور وب</h2><p>صفحه وب در پنجره مرورگر نمایش داده می‌شود. برای بازگشت به میز کار، خانه را انتخاب کنید.</p><button onClick={goHome}>بازگشت به صفحه اصلی</button></div>}
       </main>
