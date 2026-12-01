@@ -16,6 +16,8 @@ type BookmarkGroup = { id: string; title: string; icon: string; items: BookmarkI
 type Notice = { id: string; title: string; body: string; category: string; date: string; read: boolean; priority: 'normal' | 'high'; remindAt?: string; notified?: boolean };
 type HistoryEntry = { id: string; url: string; title: string; visitedAt: string };
 type DownloadEntry = { id: string; url: string; filename: string; state: 'progressing' | 'completed' | 'interrupted' | 'cancelled'; receivedBytes: number; totalBytes: number; savePath?: string; startedAt: string };
+type Customer = { id: string; name: string; phone: string; notes: string; createdAt: string };
+type ServiceOrder = { id: string; customerId: string; service: string; amount: number; status: 'new' | 'in-progress' | 'done' | 'cancelled'; createdAt: string };
 
 declare global {
   interface Window {
@@ -177,9 +179,28 @@ export default function App() {
   const [noticeReminder, setNoticeReminder] = useState('');
   const [showNoticeForm, setShowNoticeForm] = useState(false);
   const [noticeSearch, setNoticeSearch] = useState('');
+  const [customers, setCustomers] = useState<Customer[]>(() => {
+    try { const raw = localStorage.getItem(scopedStorageKey('karsabt.customers')); const parsed = raw ? JSON.parse(raw) : []; return Array.isArray(parsed) ? parsed : []; } catch { return []; }
+  });
+  const [customerSearch, setCustomerSearch] = useState('');
+  const [showCustomerForm, setShowCustomerForm] = useState(false);
+  const [customerName, setCustomerName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [customerNotes, setCustomerNotes] = useState('');
+  const [orders, setOrders] = useState<ServiceOrder[]>(() => {
+    try { const raw = localStorage.getItem(scopedStorageKey('karsabt.orders')); const parsed = raw ? JSON.parse(raw) : []; return Array.isArray(parsed) ? parsed : []; } catch { return []; }
+  });
+  const [showOrderForm, setShowOrderForm] = useState(false);
+  const [orderCustomerId, setOrderCustomerId] = useState('');
+  const [orderService, setOrderService] = useState('');
+  const [orderAmount, setOrderAmount] = useState('');
+  const [orderStatus, setOrderStatus] = useState<ServiceOrder['status']>('new');
+  const [orderSearch, setOrderSearch] = useState('');
 
   useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.bookmarkGroups'), JSON.stringify(groups)); }, [groups]);
   useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.notices'), JSON.stringify(notices)); }, [notices]);
+  useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.customers'), JSON.stringify(customers)); }, [customers]);
+  useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.orders'), JSON.stringify(orders)); }, [orders]);
   useEffect(() => {
     const checkReminders = () => {
       const now = Date.now();
@@ -350,6 +371,32 @@ export default function App() {
     setActiveProfileId(result.activeProfileId);
     localStorage.setItem('karsabt.activeProfile', result.activeProfileId);
     if (result.activeProfileId) window.location.reload();
+  }
+
+  function addCustomer(e: FormEvent) {
+    e.preventDefault();
+    if (!customerName.trim() || !customerPhone.trim()) return;
+    setCustomers(old => [{ id: crypto.randomUUID(), name: customerName.trim().slice(0, 100), phone: customerPhone.trim().slice(0, 30), notes: customerNotes.trim().slice(0, 1000), createdAt: new Date().toISOString() }, ...old]);
+    setCustomerName(''); setCustomerPhone(''); setCustomerNotes(''); setShowCustomerForm(false);
+  }
+
+  function removeCustomer(id: string) {
+    const customer = customers.find(item => item.id === id);
+    if (!customer || !window.confirm('مشتری «' + customer.name + '» و سفارش‌های ثبت‌شده برای او حذف شوند؟')) return;
+    setCustomers(old => old.filter(item => item.id !== id));
+    setOrders(old => old.filter(item => item.customerId !== id));
+  }
+
+  function addOrder(e: FormEvent) {
+    e.preventDefault();
+    const amount = Number(orderAmount);
+    if (!orderCustomerId || !orderService.trim() || !Number.isFinite(amount) || amount < 0) return;
+    setOrders(old => [{ id: crypto.randomUUID(), customerId: orderCustomerId, service: orderService.trim().slice(0, 120), amount, status: orderStatus, createdAt: new Date().toISOString() }, ...old]);
+    setOrderService(''); setOrderAmount(''); setOrderCustomerId(''); setOrderStatus('new'); setShowOrderForm(false);
+  }
+
+  function updateOrderStatus(id: string, status: ServiceOrder['status']) {
+    setOrders(old => old.map(order => order.id === id ? { ...order, status } : order));
   }
 
   async function clearSiteData() {
