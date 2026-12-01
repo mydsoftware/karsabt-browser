@@ -121,18 +121,22 @@ abstract class IsolatedProfileActivity : Activity() {
         setContentView(root)
 
         val preferences = profileTabPreferences()
+        // Read the persisted selection before createTab/activateTab can write a new index.
+        val storedActiveIndex = preferences.getInt("activeIndex", 0)
         val instanceUrls = savedInstanceState?.getStringArrayList(STATE_URLS)
         val storedUrls = runCatching {
             val array = JSONArray(preferences.getString("urls", "[]") ?: "[]")
             List(array.length()) { index -> array.getString(index) }
         }.getOrDefault(emptyList())
-        val savedUrls = instanceUrls?.takeIf { it.isNotEmpty() } ?: storedUrls
+        val savedUrls = (instanceUrls?.takeIf { it.isNotEmpty() } ?: storedUrls)
+            .mapNotNull(::validatedWebUrl)
+            .take(MAX_TABS)
         if (savedUrls.isNotEmpty()) {
-            savedUrls.take(MAX_TABS).forEach { url -> createTab(url) }
-            val savedActive = savedInstanceState?.getInt(STATE_ACTIVE)
-                ?: preferences.getInt("activeIndex", 0)
+            savedUrls.forEach { url -> createTab(url) }
+            val savedActive = (savedInstanceState?.getInt(STATE_ACTIVE) ?: storedActiveIndex)
+                .coerceIn(0, tabs.size - 1)
             val ids = tabs.keys.toList()
-            activateTab(ids.getOrElse(savedActive) { ids.first() })
+            activateTab(ids[savedActive])
         } else {
             createTab("https://www.google.com")
         }
@@ -168,6 +172,12 @@ abstract class IsolatedProfileActivity : Activity() {
             }
         }
         view.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                val safeUrl = url?.let(::validatedWebUrl) ?: return
+                tab.url = safeUrl
+                if (activeTabId == id) address.setText(safeUrl)
+                persistTabs()
+            }
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val scheme = request?.url?.scheme ?: return true
                 return scheme != "https" && scheme != "http"
@@ -222,6 +232,13 @@ abstract class IsolatedProfileActivity : Activity() {
     }
 
     private fun activeWeb(): WebView? = activeTabId?.let { tabs[it]?.web }
+
+    private fun validatedWebUrl(raw: String): String? {
+        val uri = runCatching { Uri.parse(raw) }.getOrNull() ?: return null
+        if (uri.scheme != "https" && uri.scheme != "http") return null
+        if (uri.host.isNullOrBlank()) return null
+        return uri.toString()
+    }
 
     private fun profileTabPreferences() =
         getSharedPreferences("karsabt_profile_tabs_$slot", Context.MODE_PRIVATE)
