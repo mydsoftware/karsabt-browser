@@ -23,6 +23,7 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import org.json.JSONArray
 
 abstract class IsolatedProfileActivity : Activity() {
     protected abstract val slot: Int
@@ -119,10 +120,17 @@ abstract class IsolatedProfileActivity : Activity() {
         root.addView(webContainer, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
 
-        val savedUrls = savedInstanceState?.getStringArrayList(STATE_URLS)
-        if (!savedUrls.isNullOrEmpty()) {
+        val preferences = profileTabPreferences()
+        val instanceUrls = savedInstanceState?.getStringArrayList(STATE_URLS)
+        val storedUrls = runCatching {
+            val array = JSONArray(preferences.getString("urls", "[]") ?: "[]")
+            List(array.length()) { index -> array.getString(index) }
+        }.getOrDefault(emptyList())
+        val savedUrls = instanceUrls?.takeIf { it.isNotEmpty() } ?: storedUrls
+        if (savedUrls.isNotEmpty()) {
             savedUrls.take(MAX_TABS).forEach { url -> createTab(url) }
-            val savedActive = savedInstanceState?.getInt(STATE_ACTIVE, 0) ?: 0
+            val savedActive = savedInstanceState?.getInt(STATE_ACTIVE)
+                ?: preferences.getInt("activeIndex", 0)
             val ids = tabs.keys.toList()
             activateTab(ids.getOrElse(savedActive) { ids.first() })
         } else {
@@ -171,6 +179,7 @@ abstract class IsolatedProfileActivity : Activity() {
                 }
                 tab.title = view?.title?.takeIf { it.isNotBlank() } ?: Uri.parse(tab.url).host ?: "تب جدید"
                 refreshTabButton(tab)
+                persistTabs()
             }
         }
         tabs[id] = tab
@@ -179,6 +188,7 @@ abstract class IsolatedProfileActivity : Activity() {
         if (initialUrl.isNotBlank()) view.loadUrl(initialUrl)
         refreshTabButton(tab)
         activateTab(id)
+        persistTabs()
         return id
     }
 
@@ -193,6 +203,7 @@ abstract class IsolatedProfileActivity : Activity() {
         tabs.values.forEach { it.web.visibility = if (it.id == id) android.view.View.VISIBLE else android.view.View.GONE }
         address.setText(selected.url)
         tabs.values.forEach(::refreshTabButton)
+        persistTabs()
     }
 
     private fun closeActiveTab() {
@@ -207,9 +218,24 @@ abstract class IsolatedProfileActivity : Activity() {
         } else {
             activateTab(tabs.keys.last())
         }
+        persistTabs()
     }
 
     private fun activeWeb(): WebView? = activeTabId?.let { tabs[it]?.web }
+
+    private fun profileTabPreferences() =
+        getSharedPreferences("karsabt_profile_tabs_$slot", Context.MODE_PRIVATE)
+
+    private fun persistTabs() {
+        if (!::tabStrip.isInitialized) return
+        val urls = JSONArray()
+        tabs.values.forEach { urls.put(it.url) }
+        val activeIndex = activeTabId?.let { tabs.keys.indexOf(it) }?.coerceAtLeast(0) ?: 0
+        profileTabPreferences().edit()
+            .putString("urls", urls.toString())
+            .putInt("activeIndex", activeIndex)
+            .apply()
+    }
 
     private fun clearProfileDataAndExit() {
         tabs.values.forEach { tab ->
@@ -222,6 +248,7 @@ abstract class IsolatedProfileActivity : Activity() {
         }
         tabs.clear()
         webViewsDestroyed = true
+        profileTabPreferences().edit().clear().apply()
         WebStorage.getInstance().deleteAllData()
         runCatching {
             val database = WebViewDatabase.getInstance(this)
@@ -259,7 +286,13 @@ abstract class IsolatedProfileActivity : Activity() {
         activeWeb()?.loadUrl(uri.toString())
     }
 
+    override fun onPause() {
+        persistTabs()
+        super.onPause()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
+        persistTabs()
         outState.putStringArrayList(STATE_URLS, ArrayList(tabs.values.map { it.url }))
         outState.putInt(STATE_ACTIVE, activeTabId?.let { tabs.keys.indexOf(it) } ?: 0)
         super.onSaveInstanceState(outState)
