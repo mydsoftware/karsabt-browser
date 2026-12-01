@@ -203,7 +203,7 @@ abstract class IsolatedProfileActivity : Activity() {
         tab.web.destroy()
         tabStrip.removeView(tab.button)
         if (tabs.isEmpty()) {
-            createTab("https://www.google.com", true)
+            createTab("https://www.google.com")
         } else {
             activateTab(tabs.keys.last())
         }
