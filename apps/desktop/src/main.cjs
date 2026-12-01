@@ -218,6 +218,23 @@ function createWindow() {
   });
 }
 
+ipcMain.handle('browser:diagnostics-read', event => {
+  if (!trustedUi(event)) return '';
+  try {
+    const file = diagnosticsFile();
+    if (!fs.existsSync(file)) return '';
+    return fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean).slice(-200).join('\n');
+  } catch { return ''; }
+});
+ipcMain.handle('browser:diagnostics-clear', event => {
+  if (!trustedUi(event)) return false;
+  try {
+    const file = diagnosticsFile();
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '', { mode: 0o600 });
+    return true;
+  } catch { return false; }
+});
 ipcMain.handle('browser:profiles-list', event => { if (!trustedUi(event)) return null; return { activeProfileId, profiles: browserProfiles }; });
 ipcMain.handle('browser:profiles-create', (event, name) => {
   if (!trustedUi(event)) return null;
