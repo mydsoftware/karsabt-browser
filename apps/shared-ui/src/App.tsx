@@ -399,6 +399,23 @@ export default function App() {
     setOrders(old => old.map(order => order.id === id ? { ...order, status } : order));
   }
 
+  function exportWorkspaceBackup() {
+    const backup = {
+      product: 'Karsabt Browser',
+      schemaVersion: 1,
+      exportedAt: new Date().toISOString(),
+      profileId: activeProfileId,
+      data: { groups, notices, history, customers, orders }
+    };
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json;charset=utf-8' });
+    const href = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = href;
+    link.download = 'karsabt-workspace-backup.json';
+    link.click();
+    URL.revokeObjectURL(href);
+  }
+
   async function clearSiteData() {
     if (!window.confirm('کوکی‌ها، نشست‌ها، حافظه سایت‌ها، کش و اطلاعات فرم مرورگر و پروفایل فعال پاک شوند؟ ممکن است از وب‌سایت‌ها خارج شوید.')) return;
     if (!window.cafeBrowser?.clearSiteData) {
@@ -778,6 +795,13 @@ export default function App() {
         </div>}
         {section === 'settings' && <div className="module-view">
           <div className="page-heading"><div><span className="eyebrow-dark">وضعیت و نگهداری</span><h1>تنظیمات و عیب‌یابی</h1><p>گزارش‌های فنی محلی برای بررسی خطاهای مرورگر؛ نشانی کامل صفحات در گزارش‌ها حذف یا محدود می‌شود.</p></div><div className="heading-actions"><button className="outline-btn" onClick={() => void refreshDiagnostics()} disabled={diagnosticsLoading}><RotateCw size={16}/> تازه‌سازی گزارش</button><button className="outline-btn" onClick={() => void clearDiagnostics()}><Trash2 size={16}/> پاک‌سازی گزارش‌ها</button></div></div>
+          <section className="manage-group">
+            <div className="manage-group-head"><div className="group-icon"><FileText size={18}/></div><b>پشتیبان اطلاعات میزکار</b></div>
+            <div style={{padding:'14px'}}>
+              <p>از بوکمارک‌ها، یادآورها، تاریخچه، مشتریان و سفارش‌ها یک نسخه JSON تهیه می‌کند. این فایل رمزنگاری نشده است؛ آن را در اختیار دیگران قرار ندهید.</p>
+              <button className="outline-btn" onClick={exportWorkspaceBackup}><Download size={16}/> دریافت نسخه پشتیبان</button>
+            </div>
+          </section>
           <section className="manage-group">
             <div className="manage-group-head"><div className="group-icon"><ShieldCheck size={18}/></div><b>گزارش خطاهای مرورگر</b><span>{diagnosticsLoading ? 'در حال خواندن…' : diagnostics ? diagnostics.split('\n').length + ' رویداد' : 'بدون گزارش'}</span></div>
             {diagnosticsMessage && <p style={{padding:'8px 14px'}}>{diagnosticsMessage}</p>}
