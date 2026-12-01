@@ -463,6 +463,59 @@ export default function App() {
     }
   }
 
+  function exportBookmarks() {
+    const blob = new Blob([JSON.stringify(groups, null, 2)], { type: 'application/json;charset=utf-8' });
+    const href = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = href;
+    link.download = 'karsabt-bookmarks.json';
+    link.click();
+    URL.revokeObjectURL(href);
+  }
+
+  function importBookmarks() {
+    const picker = document.createElement('input');
+    picker.type = 'file';
+    picker.accept = 'application/json,.json';
+    picker.onchange = () => {
+      const file = picker.files?.[0];
+      if (!file) return;
+      if (file.size > 2 * 1024 * 1024) { window.alert('حجم فایل بیشتر از ۲ مگابایت است.'); return; }
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed: unknown = JSON.parse(String(reader.result || ''));
+          if (!Array.isArray(parsed) || parsed.length > 100) throw new Error('invalid');
+          const imported: BookmarkGroup[] = parsed.flatMap((raw: unknown) => {
+            if (!raw || typeof raw !== 'object') return [];
+            const group = raw as Partial<BookmarkGroup>;
+            if (typeof group.title !== 'string' || !Array.isArray(group.items)) return [];
+            const items: BookmarkItem[] = group.items.slice(0, 500).flatMap((rawItem: unknown) => {
+              if (!rawItem || typeof rawItem !== 'object') return [];
+              const item = rawItem as Partial<BookmarkItem>;
+              if (typeof item.title !== 'string' || typeof item.url !== 'string') return [];
+              try {
+                const parsedUrl = new URL(item.url);
+                if (parsedUrl.protocol !== 'https:' && parsedUrl.protocol !== 'http:') return [];
+                return [{ id: crypto.randomUUID(), title: item.title.slice(0, 120), url: parsedUrl.toString(), description: typeof item.description === 'string' ? item.description.slice(0, 300) : '', pinned: Boolean(item.pinned) }];
+              } catch { return []; }
+            });
+            return [{ id: crypto.randomUUID(), title: group.title.slice(0, 80), icon: typeof group.icon === 'string' ? group.icon.slice(0, 30) : 'file', items }];
+          });
+          if (!imported.length) throw new Error('empty');
+          if (window.confirm('دسته‌بندی‌های فعلی با ' + imported.length + ' دسته واردشده جایگزین شوند؟')) {
+            setGroups(imported);
+            window.alert('بوکمارک‌ها با موفقیت وارد شدند.');
+          }
+        } catch {
+          window.alert('ساختار فایل معتبر نیست یا بوکمارک قابل‌استفاده‌ای در آن وجود ندارد.');
+        }
+      };
+      reader.readAsText(file);
+    };
+    picker.click();
+  }
+
   function addBookmark(e: FormEvent) {
     e.preventDefault();
     if (!bookmarkTitle.trim() || !bookmarkUrl.trim()) return;
@@ -619,7 +672,7 @@ export default function App() {
           {showNoticeForm && <div className="modal-backdrop" onClick={() => setShowNoticeForm(false)}><form className="dialog" onSubmit={addNotice} onClick={e => e.stopPropagation()}><div className="dialog-head"><b>افزودن یادآور</b><button type="button" onClick={() => setShowNoticeForm(false)}><X/></button></div><label>عنوان یادآور<input autoFocus value={noticeTitle} onChange={e => setNoticeTitle(e.target.value)} required/></label><label>توضیحات<textarea value={noticeBody} onChange={e => setNoticeBody(e.target.value)}/></label><button className="primary-btn">ثبت یادآور</button></form></div>}
         </div>}
         {(section === 'bookmarks' || section === 'services') && <div className="module-view">
-          <div className="page-heading"><div><span className="eyebrow-dark">بانک سامانه‌ها</span><h1>{section === 'services' ? 'دسته‌بندی خدمات کافی‌نت' : 'مدیریت بوکمارک‌ها'}</h1><p>دسته‌بندی‌ها و میانبرهای خود را متناسب با خدمات کافی‌نت تنظیم کنید.</p></div><div className="heading-actions"><button className="outline-btn" onClick={() => setShowGroupForm(true)}><FolderPlus size={16}/> دسته جدید</button><button className="primary-btn" onClick={() => { setEditingBookmark(null); setBookmarkTitle(''); setBookmarkUrl(''); setBookmarkGroup(groups[0]?.id || ''); setShowBookmarkForm(true); }}><Plus size={16}/> افزودن سامانه</button></div></div>
+          <div className="page-heading"><div><span className="eyebrow-dark">بانک سامانه‌ها</span><h1>{section === 'services' ? 'دسته‌بندی خدمات کافی‌نت' : 'مدیریت بوکمارک‌ها'}</h1><p>دسته‌بندی‌ها و میانبرهای خود را متناسب با خدمات کافی‌نت تنظیم کنید.</p></div><div className="heading-actions"><button className="outline-btn" onClick={importBookmarks}>ورود فایل</button><button className="outline-btn" onClick={exportBookmarks}>خروجی JSON</button><button className="outline-btn" onClick={() => setShowGroupForm(true)}><FolderPlus size={16}/> دسته جدید</button><button className="primary-btn" onClick={() => { setEditingBookmark(null); setBookmarkTitle(''); setBookmarkUrl(''); setBookmarkGroup(groups[0]?.id || ''); setShowBookmarkForm(true); }}><Plus size={16}/> افزودن سامانه</button></div></div>
           <div className="manage-search"><Search/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="جستجو در نام سامانه‌ها..."/><span>{allBookmarks.length} سامانه</span></div>
           <div className="manage-groups">{filteredGroups.map(g => <section className="manage-group" key={g.id}><div className="manage-group-head"><div className="group-icon">{iconFor(g.icon)}</div><b>{g.title}</b><span>{g.items.length} مورد</span><button className="icon-btn" title="حذف دسته" onClick={() => { if (confirm('این دسته و میانبرهای آن حذف شود؟')) setGroups(old => old.filter(x => x.id !== g.id)); }}><Trash2 size={15}/></button></div><div className="manage-bookmarks">{g.items.map(b => <div className="manage-bookmark" key={b.id}><span className="site-favicon">{b.title.slice(0,1)}</span><div><b>{b.title}</b><small>{b.url}</small></div><button className="text-btn" onClick={() => void navigate(b.url)}>باز کردن</button><button className="icon-btn" title="ویرایش سامانه" onClick={() => editBookmark(g.id, b)}><Pencil size={15}/></button><button className="icon-btn danger" title="حذف میانبر" onClick={() => removeBookmark(g.id, b.id)}><Trash2 size={15}/></button></div>)}</div></section>)}</div>
           {showBookmarkForm && <div className="modal-backdrop" onClick={() => setShowBookmarkForm(false)}><form className="dialog" onSubmit={addBookmark} onClick={e => e.stopPropagation()}><div className="dialog-head"><b>{editingBookmark ? 'ویرایش سامانه' : 'افزودن سامانه'}</b><button type="button" onClick={() => setShowBookmarkForm(false)}><X/></button></div><label>نام سامانه<input autoFocus value={bookmarkTitle} onChange={e => setBookmarkTitle(e.target.value)} required/></label><label>نشانی اینترنتی<input value={bookmarkUrl} onChange={e => setBookmarkUrl(e.target.value)} required placeholder="https://example.ir"/></label><label>دسته‌بندی<select value={bookmarkGroup} onChange={e => setBookmarkGroup(e.target.value)}>{groups.map(g => <option value={g.id} key={g.id}>{g.title}</option>)}</select></label><button className="primary-btn">{editingBookmark ? 'ذخیره تغییرات' : 'ذخیره سامانه'}</button></form></div>}
