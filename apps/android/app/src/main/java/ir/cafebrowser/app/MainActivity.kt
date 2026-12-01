@@ -68,6 +68,15 @@ class MainActivity : Activity() {
         uiView.settings.allowUniversalAccessFromFileURLs = false
         uiView.addJavascriptInterface(CafeBridge(), "AndroidCafeBrowser")
         uiView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val uri = request?.url ?: return true
+                if (uri.scheme == "https" && uri.host == "appassets.androidplatform.net") return false
+                if (uri.scheme == "tel") {
+                    runCatching { startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL, uri)) }
+                }
+                // The dashboard owns the JavaScript bridge; external pages must open only in browser tabs.
+                return true
+            }
             override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
                 if (request?.isForMainFrame == true) BrowserDiagnostics.record(this@MainActivity, "dashboard", "webview-${error?.errorCode}", error?.description)
             }
