@@ -76,7 +76,9 @@ class MainActivity : Activity() {
                     "listProfiles: () => Promise.resolve(JSON.parse(AndroidCafeBrowser.listProfiles()))," +
                     "createProfile: (name) => { const p = JSON.parse(AndroidCafeBrowser.createProfile(String(name))); return Promise.resolve(p.error ? null : p); }," +
                     "switchProfile: (id) => { const p = JSON.parse(AndroidCafeBrowser.switchProfile(String(id))); return Promise.resolve(p.error ? null : p); }," +
-                    "deleteProfile: (id) => { const p = JSON.parse(AndroidCafeBrowser.deleteProfile(String(id))); return Promise.resolve(p.error ? null : p); }" +
+                    "deleteProfile: (id) => { const p = JSON.parse(AndroidCafeBrowser.deleteProfile(String(id))); return Promise.resolve(p.error ? null : p); }," +
+                    "listProfileTabs: (slot) => Promise.resolve(JSON.parse(AndroidCafeBrowser.listProfileTabs(Number(slot))))," +
+                    "controlProfileTab: (slot,command,tabId,url) => Promise.resolve(AndroidCafeBrowser.controlProfileTab(Number(slot),String(command),Number(tabId || -1),String(url || '')))" +
                     "};", null
                 )
             }
@@ -237,6 +239,35 @@ class MainActivity : Activity() {
             profilePreferences().edit().putString("active", id).apply()
             runOnUiThread { launchProfile(slot) }
             return profilesPayload().toString()
+        }
+
+        @JavascriptInterface fun listProfileTabs(slot: Int): String {
+            if (slot !in 1..4) return JSONObject().put("error", "invalid_slot").toString()
+            val result = contentResolver.call(ProfileBridgeProvider.URI, ProfileBridgeProvider.METHOD_GET, null,
+                android.os.Bundle().apply { putInt("slot", slot) })
+            return result?.getString("snapshot") ?: JSONObject().put("slot", slot).put("tabs", "[]").put("activeTabId", -1).toString()
+        }
+
+        @JavascriptInterface fun controlProfileTab(slot: Int, command: String, tabId: Int, rawUrl: String): Boolean {
+            if (slot !in 1..4 || command !in setOf("new", "activate", "close", "navigate", "back", "forward", "reload")) return false
+            val safeUrl = if (rawUrl.isBlank()) "" else {
+                val uri = runCatching { Uri.parse(rawUrl) }.getOrNull() ?: return false
+                if ((uri.scheme != "https" && uri.scheme != "http") || uri.host.isNullOrBlank()) return false
+                uri.toString()
+            }
+            runOnUiThread {
+                val target = when (slot) {
+                    1 -> Profile1Activity::class.java
+                    2 -> Profile2Activity::class.java
+                    3 -> Profile3Activity::class.java
+                    else -> Profile4Activity::class.java
+                }
+                startActivity(android.content.Intent(this@MainActivity, target)
+                    .setAction(IsolatedProfileActivity.ACTION_CONTROL_PROFILE)
+                    .putExtra("command", command).putExtra("tabId", tabId).putExtra("url", safeUrl)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            }
+            return true
         }
 
         @JavascriptInterface fun deleteProfile(id: String): String {
