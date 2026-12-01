@@ -140,6 +140,7 @@ export default function App() {
   const [profileTabs, setProfileTabs] = useState<ProfileTabsSnapshot | null>(null);
   const [profileTabsLoading, setProfileTabsLoading] = useState(false);
   const [activeProfileId, setActiveProfileId] = useState(localStorage.getItem('karsabt.activeProfile') || 'default');
+  const [profileReady, setProfileReady] = useState(false);
   const [tabs, setTabs] = useState<Tab[]>(readStoredTabs);
   const [active, setActive] = useState(() => {
     const saved = Number(localStorage.getItem(scopedStorageKey('karsabt.activeTab')));
@@ -181,6 +182,7 @@ export default function App() {
     } catch { /* session recovery is best-effort when local storage is unavailable */ }
   }, [tabs, active]);
   useEffect(() => {
+    if (!profileReady) return;
     let cancelled = false;
     async function restoreBrowserSession() {
       const persistentTabs = tabs.filter(tab => !tab.isPrivate).slice(0, 20);
@@ -205,9 +207,9 @@ export default function App() {
     }
     void restoreBrowserSession();
     return () => { cancelled = true; };
-  // Restore exactly once on dashboard startup; profile switching reloads the app.
+  // Restore only after the native active profile has been reconciled with local storage.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [profileReady]);
   useEffect(() => {
     const receiveHistory = (event: Event) => {
       const entry = (event as CustomEvent<{ url: string; title: string; visitedAt: string }>).detail;
@@ -228,9 +230,32 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    void window.cafeBrowser?.listProfiles?.().then(result => {
-      if (result) { setProfiles(result.profiles); setActiveProfileId(result.activeProfileId); localStorage.setItem('karsabt.activeProfile', result.activeProfileId); }
-    });
+    let cancelled = false;
+    async function loadProfiles() {
+      if (!window.cafeBrowser?.listProfiles) {
+        setProfileReady(true);
+        return;
+      }
+      try {
+        const result = await window.cafeBrowser.listProfiles();
+        if (cancelled) return;
+        if (result) {
+          setProfiles(result.profiles);
+          const storedProfileId = localStorage.getItem('karsabt.activeProfile') || 'default';
+          if (storedProfileId !== result.activeProfileId) {
+            localStorage.setItem('karsabt.activeProfile', result.activeProfileId);
+            window.location.reload();
+            return;
+          }
+          setActiveProfileId(result.activeProfileId);
+        }
+      } catch (error) {
+        console.error('Karsabt profile initialization failed', error);
+      }
+      if (!cancelled) setProfileReady(true);
+    }
+    void loadProfiles();
+    return () => { cancelled = true; };
   }, []);
   async function refreshProfileTabs() {
     const profile = profiles.find(item => item.id === activeProfileId);
