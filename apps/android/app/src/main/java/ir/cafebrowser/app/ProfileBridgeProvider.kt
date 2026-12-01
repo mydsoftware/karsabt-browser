@@ -33,7 +33,7 @@ class ProfileBridgeProvider : ContentProvider() {
             }
             METHOD_GET -> {
                 val raw = preferences.getString(key, null)
-                    ?: JSONObject().put("slot", slot).put("tabs", "[]").put("activeTabId", -1).toString()
+                    ?: JSONObject().put("slot", slot).put("tabs", org.json.JSONArray()).put("activeTabId", -1).toString()
                 Bundle().apply { putString("snapshot", raw) }
             }
             METHOD_CLEAR -> {
