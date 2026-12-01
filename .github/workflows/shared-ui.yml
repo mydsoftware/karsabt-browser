@@ -1,5 +1,6 @@
 name: بررسی، ساخت و بسته‌بندی Karsabt Browser
 on:
+  workflow_dispatch:
   push:
     tags: ['v*']
     paths: ['apps/shared-ui/**', 'apps/desktop/**', 'apps/android/**', 'packages/**', '.github/workflows/shared-ui.yml']
