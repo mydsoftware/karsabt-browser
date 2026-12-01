@@ -245,11 +245,12 @@ class MainActivity : Activity() {
             if (slot !in 1..4) return JSONObject().put("error", "invalid_slot").toString()
             val result = contentResolver.call(ProfileBridgeProvider.URI, ProfileBridgeProvider.METHOD_GET, null,
                 android.os.Bundle().apply { putInt("slot", slot) })
-            return result?.getString("snapshot") ?: JSONObject().put("slot", slot).put("tabs", "[]").put("activeTabId", -1).toString()
+            return result?.getString("snapshot") ?: JSONObject().put("slot", slot).put("tabs", org.json.JSONArray()).put("activeTabId", -1).toString()
         }
 
         @JavascriptInterface fun controlProfileTab(slot: Int, command: String, tabId: Int, rawUrl: String): Boolean {
             if (slot !in 1..4 || command !in setOf("new", "activate", "close", "navigate", "back", "forward", "reload")) return false
+            if (profileEntries().none { it.optInt("slot", 0) == slot }) return false
             val safeUrl = if (rawUrl.isBlank()) "" else {
                 val uri = runCatching { Uri.parse(rawUrl) }.getOrNull() ?: return false
                 if ((uri.scheme != "https" && uri.scheme != "http") || uri.host.isNullOrBlank()) return false
