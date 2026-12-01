@@ -20,6 +20,7 @@ type DownloadEntry = { id: string; url: string; filename: string; state: 'progre
 declare global {
   interface Window {
     cafeBrowser?: {
+      clearSiteData?: () => Promise<boolean>;
       readDiagnostics?: () => Promise<string>;
       clearDiagnostics?: () => Promise<boolean>;
       listProfiles?: () => Promise<{ activeProfileId: string; profiles: BrowserProfile[] } | null>;
@@ -146,6 +147,7 @@ export default function App() {
   const [diagnostics, setDiagnostics] = useState('');
   const [diagnosticsLoading, setDiagnosticsLoading] = useState(false);
   const [diagnosticsMessage, setDiagnosticsMessage] = useState('');
+  const [siteDataMessage, setSiteDataMessage] = useState('');
   const [tabs, setTabs] = useState<Tab[]>(readStoredTabs);
   const [active, setActive] = useState(() => {
     const saved = Number(localStorage.getItem(scopedStorageKey('karsabt.activeTab')));
@@ -325,6 +327,21 @@ export default function App() {
     setActiveProfileId(result.activeProfileId);
     localStorage.setItem('karsabt.activeProfile', result.activeProfileId);
     if (result.activeProfileId) window.location.reload();
+  }
+
+  async function clearSiteData() {
+    if (!window.confirm('کوکی‌ها، نشست‌ها، حافظه سایت‌ها، کش و اطلاعات فرم مرورگر و پروفایل فعال پاک شوند؟ ممکن است از وب‌سایت‌ها خارج شوید.')) return;
+    if (!window.cafeBrowser?.clearSiteData) {
+      setSiteDataMessage('پاک‌سازی داده وب در این محیط در دسترس نیست.');
+      return;
+    }
+    setSiteDataMessage('درخواست پاک‌سازی ارسال شد…');
+    try {
+      const cleared = await window.cafeBrowser.clearSiteData();
+      setSiteDataMessage(cleared ? 'درخواست پاک‌سازی داده‌های وب اجرا شد. ممکن است لازم باشد مرورگر پروفایل را دوباره باز کنید.' : 'پاک‌سازی داده‌های وب ناموفق بود.');
+    } catch {
+      setSiteDataMessage('پاک‌سازی داده‌های وب ناموفق بود.');
+    }
   }
 
   async function refreshDiagnostics() {
@@ -614,6 +631,14 @@ export default function App() {
             <div className="manage-group-head"><div className="group-icon"><ShieldCheck size={18}/></div><b>گزارش خطاهای مرورگر</b><span>{diagnosticsLoading ? 'در حال خواندن…' : diagnostics ? diagnostics.split('\n').length + ' رویداد' : 'بدون گزارش'}</span></div>
             {diagnosticsMessage && <p style={{padding:'8px 14px'}}>{diagnosticsMessage}</p>}
             <pre dir="ltr" style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',maxHeight:420,overflowY:'auto',margin:0,padding:14,fontSize:12,background:'var(--surface-muted, #f4f6f8)',borderRadius:8}}>{diagnostics || (diagnosticsLoading ? 'در حال دریافت گزارش‌ها…' : 'گزارشی ثبت نشده است.')}</pre>
+          </section>
+          <section className="manage-group">
+            <div className="manage-group-head"><div className="group-icon"><ShieldCheck size={18}/></div><b>حریم خصوصی و داده‌های وب</b></div>
+            <div style={{padding:'14px'}}>
+              <p>پاک‌سازی، کوکی‌ها، نشست‌های ورود، حافظه محلی سایت‌ها، کش و اطلاعات فرم ذخیره‌شده را در فضای مرور فعال حذف می‌کند. پس از آن ممکن است لازم باشد دوباره وارد وب‌سایت‌ها شوید.</p>
+              <button className="outline-btn" onClick={() => void clearSiteData()}><Trash2 size={16}/> پاک‌سازی داده‌های وب</button>
+              {siteDataMessage && <p role="status">{siteDataMessage}</p>}
+            </div>
           </section>
           <section className="manage-group">
             <div className="manage-group-head"><div className="group-icon"><ShieldCheck size={18}/></div><b>وضعیت قابلیت‌ها</b></div>
