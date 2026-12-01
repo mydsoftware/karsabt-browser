@@ -35,13 +35,14 @@ abstract class IsolatedProfileActivity : Activity() {
     private var nextTabId = 1
     private var webViewsDestroyed = false
 
-    private data class ProfileTab(
+    private class ProfileTab(
         val id: Int,
         val web: WebView,
         var title: String,
-        var url: String,
+        var url: String
+    ) {
         lateinit var button: Button
-    )
+    }
 
     companion object {
         const val ACTION_CLEAR_PROFILE = "ir.cafebrowser.app.action.CLEAR_PROFILE_DATA"
@@ -110,6 +111,7 @@ abstract class IsolatedProfileActivity : Activity() {
         bar.addView(Button(this).apply { text = "بازگشت"; setOnClickListener { activeWeb()?.let { if (it.canGoBack()) it.goBack() } } })
         bar.addView(Button(this).apply { text = "جلو"; setOnClickListener { activeWeb()?.let { if (it.canGoForward()) it.goForward() } } })
         bar.addView(Button(this).apply { text = "تازه‌سازی"; setOnClickListener { activeWeb()?.reload() } })
+        bar.addView(Button(this).apply { text = "+"; contentDescription = "تب جدید"; setOnClickListener { createTab("https://www.google.com") } })
         bar.addView(Button(this).apply { text = "×"; contentDescription = "بستن تب"; setOnClickListener { closeActiveTab() } })
         root.addView(bar)
 
@@ -119,17 +121,17 @@ abstract class IsolatedProfileActivity : Activity() {
 
         val savedUrls = savedInstanceState?.getStringArrayList(STATE_URLS)
         if (!savedUrls.isNullOrEmpty()) {
-            savedUrls.take(MAX_TABS).forEach { url -> createTab(url, false) }
+            savedUrls.take(MAX_TABS).forEach { url -> createTab(url) }
             val savedActive = savedInstanceState?.getInt(STATE_ACTIVE, 0) ?: 0
             val ids = tabs.keys.toList()
             activateTab(ids.getOrElse(savedActive) { ids.first() })
         } else {
-            createTab("https://www.google.com", true)
+            createTab("https://www.google.com")
         }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun createTab(initialUrl: String, load: Boolean): Int {
+    private fun createTab(initialUrl: String): Int {
         if (tabs.size >= MAX_TABS) {
             Toast.makeText(this, "حداکثر $MAX_TABS تب در هر پروفایل مجاز است", Toast.LENGTH_SHORT).show()
             return activeTabId ?: -1
@@ -174,7 +176,7 @@ abstract class IsolatedProfileActivity : Activity() {
         tabs[id] = tab
         tabStrip.addView(tab.button)
         webContainer.addView(view, FrameLayout.LayoutParams(-1, -1))
-        if (load && initialUrl.isNotBlank()) view.loadUrl(initialUrl)
+        if (initialUrl.isNotBlank()) view.loadUrl(initialUrl)
         refreshTabButton(tab)
         activateTab(id)
         return id
