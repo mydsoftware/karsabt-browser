@@ -6,6 +6,7 @@ import android.content.Context
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.view.Gravity
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.webkit.CookieManager
@@ -17,18 +18,36 @@ import android.webkit.WebViewClient
 import android.webkit.WebViewDatabase
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 
 abstract class IsolatedProfileActivity : Activity() {
     protected abstract val slot: Int
+
     private lateinit var address: EditText
-    private lateinit var web: WebView
-    private var webDestroyed = false
+    private lateinit var webContainer: FrameLayout
+    private lateinit var tabStrip: LinearLayout
+    private val tabs = linkedMapOf<Int, ProfileTab>()
+    private var activeTabId: Int? = null
+    private var nextTabId = 1
+    private var webViewsDestroyed = false
+
+    private data class ProfileTab(
+        val id: Int,
+        val web: WebView,
+        var title: String,
+        var url: String,
+        lateinit var button: Button
+    )
 
     companion object {
         const val ACTION_CLEAR_PROFILE = "ir.cafebrowser.app.action.CLEAR_PROFILE_DATA"
+        private const val MAX_TABS = 12
+        private const val STATE_URLS = "profile_tab_urls"
+        private const val STATE_ACTIVE = "profile_active_tab"
         @Volatile private var dataDirectoryConfigured = false
     }
 
@@ -40,7 +59,7 @@ abstract class IsolatedProfileActivity : Activity() {
             finish()
             return
         }
-        // Every profile owns a dedicated process and WebView data directory.
+        // Each profile process must configure its own WebView data directory before creating WebViews.
         if (!dataDirectoryConfigured) {
             WebView.setDataDirectorySuffix("karsabt-profile-$slot")
             dataDirectoryConfigured = true
@@ -49,7 +68,7 @@ abstract class IsolatedProfileActivity : Activity() {
             clearProfileDataAndExit()
             return
         }
-        buildBrowser()
+        buildBrowser(savedInstanceState)
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -59,56 +78,148 @@ abstract class IsolatedProfileActivity : Activity() {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun buildBrowser() {
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(245,248,251)) }
+    private fun buildBrowser(savedInstanceState: Bundle?) {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.rgb(245, 248, 251))
+        }
         root.addView(TextView(this).apply {
             text = "Karsabt Browser · پروفایل مستقل $slot"
-            gravity = android.view.Gravity.CENTER
-            setPadding(8,12,8,12)
+            gravity = Gravity.CENTER
+            setPadding(8, 10, 8, 10)
         })
+
+        val tabsScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        tabStrip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        tabsScroll.addView(tabStrip)
+        root.addView(tabsScroll, LinearLayout.LayoutParams(-1, -2))
+
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         address = EditText(this).apply {
             hint = "نشانی وب‌سایت"
             setSingleLine(true)
             imeOptions = EditorInfo.IME_ACTION_GO
             setTextColor(Color.BLACK)
+            setTextSize(13f)
             setOnEditorActionListener { _, action, _ ->
                 if (action == EditorInfo.IME_ACTION_GO) { navigate(); true } else false
             }
         }
-        bar.addView(address, LinearLayout.LayoutParams(0,-2,1f))
+        bar.addView(address, LinearLayout.LayoutParams(0, -2, 1f))
         bar.addView(Button(this).apply { text = "برو"; setOnClickListener { navigate() } })
-        bar.addView(Button(this).apply { text = "بازگشت"; setOnClickListener { if (web.canGoBack()) web.goBack() } })
-        bar.addView(Button(this).apply { text = "بستن"; setOnClickListener { finish() } })
+        bar.addView(Button(this).apply { text = "بازگشت"; setOnClickListener { activeWeb()?.let { if (it.canGoBack()) it.goBack() } } })
+        bar.addView(Button(this).apply { text = "جلو"; setOnClickListener { activeWeb()?.let { if (it.canGoForward()) it.goForward() } } })
+        bar.addView(Button(this).apply { text = "تازه‌سازی"; setOnClickListener { activeWeb()?.reload() } })
+        bar.addView(Button(this).apply { text = "×"; contentDescription = "بستن تب"; setOnClickListener { closeActiveTab() } })
         root.addView(bar)
-        web = WebView(this)
-        web.settings.javaScriptEnabled = true
-        web.settings.domStorageEnabled = true
-        web.settings.allowFileAccess = false
-        web.settings.allowContentAccess = false
-        web.webChromeClient = WebChromeClient()
-        web.webViewClient = object : WebViewClient() {
+
+        webContainer = FrameLayout(this)
+        root.addView(webContainer, LinearLayout.LayoutParams(-1, 0, 1f))
+        setContentView(root)
+
+        val savedUrls = savedInstanceState?.getStringArrayList(STATE_URLS)
+        if (!savedUrls.isNullOrEmpty()) {
+            savedUrls.take(MAX_TABS).forEach { url -> createTab(url, false) }
+            val savedActive = savedInstanceState?.getInt(STATE_ACTIVE, 0) ?: 0
+            val ids = tabs.keys.toList()
+            activateTab(ids.getOrElse(savedActive) { ids.first() })
+        } else {
+            createTab("https://www.google.com", true)
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun createTab(initialUrl: String, load: Boolean): Int {
+        if (tabs.size >= MAX_TABS) {
+            Toast.makeText(this, "حداکثر $MAX_TABS تب در هر پروفایل مجاز است", Toast.LENGTH_SHORT).show()
+            return activeTabId ?: -1
+        }
+        val id = nextTabId++
+        val view = WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.javaScriptCanOpenWindowsAutomatically = false
+            setBackgroundColor(Color.WHITE)
+        }
+        val tab = ProfileTab(id, view, "تب جدید", initialUrl)
+        tab.button = Button(this).apply {
+            textSize = 11f
+            isAllCaps = false
+            setOnClickListener { activateTab(id) }
+        }
+        view.webChromeClient = object : WebChromeClient() {
+            override fun onReceivedTitle(view: WebView?, title: String?) {
+                if (!title.isNullOrBlank()) {
+                    tab.title = title
+                    refreshTabButton(tab)
+                }
+            }
+        }
+        view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val scheme = request?.url?.scheme ?: return true
                 return scheme != "https" && scheme != "http"
             }
-            override fun onPageFinished(view: WebView?, url: String?) { address.setText(url.orEmpty()) }
+            override fun onPageFinished(view: WebView?, url: String?) {
+                if (!url.isNullOrBlank()) {
+                    tab.url = url
+                    if (activeTabId == id) address.setText(url)
+                }
+                tab.title = view?.title?.takeIf { it.isNotBlank() } ?: Uri.parse(tab.url).host ?: "تب جدید"
+                refreshTabButton(tab)
+            }
         }
-        root.addView(web, LinearLayout.LayoutParams(-1,0,1f))
-        setContentView(root)
-        web.loadUrl("https://www.google.com")
+        tabs[id] = tab
+        tabStrip.addView(tab.button)
+        webContainer.addView(view, FrameLayout.LayoutParams(-1, -1))
+        if (load && initialUrl.isNotBlank()) view.loadUrl(initialUrl)
+        refreshTabButton(tab)
+        activateTab(id)
+        return id
     }
 
-    private fun clearProfileDataAndExit() {
-        if (::web.isInitialized) {
-            web.stopLoading()
-            web.clearHistory()
-            web.clearFormData()
-            web.clearCache(true)
-            web.destroy()
-            webDestroyed = true
+    private fun refreshTabButton(tab: ProfileTab) {
+        val index = tabs.keys.indexOf(tab.id) + 1
+        tab.button.text = "$index · ${tab.title.take(13)}"
+    }
+
+    private fun activateTab(id: Int) {
+        val selected = tabs[id] ?: return
+        activeTabId = id
+        tabs.values.forEach { it.web.visibility = if (it.id == id) android.view.View.VISIBLE else android.view.View.GONE }
+        address.setText(selected.url)
+        tabs.values.forEach(::refreshTabButton)
+    }
+
+    private fun closeActiveTab() {
+        val id = activeTabId ?: return
+        val tab = tabs.remove(id) ?: return
+        tab.web.stopLoading()
+        webContainer.removeView(tab.web)
+        tab.web.destroy()
+        tabStrip.removeView(tab.button)
+        if (tabs.isEmpty()) {
+            createTab("https://www.google.com", true)
+        } else {
+            activateTab(tabs.keys.last())
         }
-        // Clear data only inside this profile's WebView process/data directory.
+    }
+
+    private fun activeWeb(): WebView? = activeTabId?.let { tabs[it]?.web }
+
+    private fun clearProfileDataAndExit() {
+        tabs.values.forEach { tab ->
+            tab.web.stopLoading()
+            tab.web.clearHistory()
+            tab.web.clearFormData()
+            tab.web.clearCache(true)
+            webContainerOrNull()?.removeView(tab.web)
+            tab.web.destroy()
+        }
+        tabs.clear()
+        webViewsDestroyed = true
         WebStorage.getInstance().deleteAllData()
         runCatching {
             val database = WebViewDatabase.getInstance(this)
@@ -126,6 +237,8 @@ abstract class IsolatedProfileActivity : Activity() {
         }
     }
 
+    private fun webContainerOrNull(): FrameLayout? = if (::webContainer.isInitialized) webContainer else null
+
     private fun navigate() {
         val raw = address.text.toString().trim()
         if (raw.isEmpty()) return
@@ -139,19 +252,31 @@ abstract class IsolatedProfileActivity : Activity() {
             Toast.makeText(this, "فقط HTTP و HTTPS مجاز است", Toast.LENGTH_SHORT).show()
             return
         }
-        (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(address.windowToken,0)
-        web.loadUrl(uri.toString())
+        (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+            .hideSoftInputFromWindow(address.windowToken, 0)
+        activeWeb()?.loadUrl(uri.toString())
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putStringArrayList(STATE_URLS, ArrayList(tabs.values.map { it.url }))
+        outState.putInt(STATE_ACTIVE, tabs.keys.indexOf(activeTabId))
+        super.onSaveInstanceState(outState)
+    }
+
+    @Deprecated("Deprecated in Android API; retained for backward compatibility")
     override fun onBackPressed() {
-        if (::web.isInitialized && web.canGoBack()) web.goBack() else finish()
+        val current = activeWeb()
+        if (current?.canGoBack() == true) current.goBack() else if (tabs.size > 1) closeActiveTab() else finish()
     }
 
     override fun onDestroy() {
-        if (::web.isInitialized && !webDestroyed) {
-            web.stopLoading()
-            web.destroy()
-            webDestroyed = true
+        if (!webViewsDestroyed) {
+            tabs.values.forEach { tab ->
+                tab.web.stopLoading()
+                tab.web.destroy()
+            }
+            tabs.clear()
+            webViewsDestroyed = true
         }
         super.onDestroy()
     }
