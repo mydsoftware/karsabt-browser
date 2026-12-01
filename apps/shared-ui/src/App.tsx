@@ -23,6 +23,10 @@ declare global {
   interface Window {
     cafeBrowser?: {
       printPage?: () => Promise<boolean>;
+      getUpdateState?: () => Promise<{status:string;version:string;currentVersion:string;supported:boolean;message:string;percent:number}|null>;
+      checkForUpdates?: () => Promise<boolean>;
+      downloadUpdate?: () => Promise<boolean>;
+      installUpdate?: () => Promise<boolean>;
       clearSiteData?: () => Promise<boolean>;
       readDiagnostics?: () => Promise<string>;
       clearDiagnostics?: () => Promise<boolean>;
@@ -152,6 +156,7 @@ export default function App() {
   const [diagnosticsMessage, setDiagnosticsMessage] = useState('');
   const [siteDataMessage, setSiteDataMessage] = useState('');
   const [backupMessage, setBackupMessage] = useState('');
+  const [updateState, setUpdateState] = useState<{status:string;version:string;currentVersion:string;supported:boolean;message:string;percent:number}>({status:'idle',version:'',currentVersion:'',supported:false,message:'برای بررسی نسخه جدید اقدام کنید.',percent:0});
   const [tabs, setTabs] = useState<Tab[]>(readStoredTabs);
   const [active, setActive] = useState(() => {
     const saved = Number(localStorage.getItem(scopedStorageKey('karsabt.activeTab')));
@@ -524,6 +529,34 @@ export default function App() {
     }
   }
 
+
+  async function refreshUpdateState() {
+    if (!window.cafeBrowser?.getUpdateState) return;
+    try { const state = await window.cafeBrowser.getUpdateState(); if (state) setUpdateState(state); } catch { /* updater is unavailable in browser preview */ }
+  }
+  async function checkForUpdates() {
+    if (!window.cafeBrowser?.checkForUpdates) return;
+    await window.cafeBrowser.checkForUpdates();
+    await refreshUpdateState();
+  }
+  async function downloadUpdate() {
+    await window.cafeBrowser?.downloadUpdate?.();
+    await refreshUpdateState();
+  }
+  async function installUpdate() {
+    if (!window.confirm('برنامه برای نصب نسخه جدید بسته و دوباره اجرا می‌شود. ادامه می‌دهید؟')) return;
+    await window.cafeBrowser?.installUpdate?.();
+  }
+  useEffect(() => {
+    void refreshUpdateState();
+    const listener = (event: Event) => {
+      const detail = (event as CustomEvent).detail;
+      if (detail && typeof detail === 'object') setUpdateState(old => ({...old,...detail}));
+    };
+    window.addEventListener('karsabt-update-state', listener);
+    return () => window.removeEventListener('karsabt-update-state', listener);
+  }, []);
+
   async function refreshDiagnostics() {
     if (!window.cafeBrowser?.readDiagnostics) {
       setDiagnosticsMessage('گزارش خطا در این محیط در دسترس نیست.');
@@ -888,6 +921,20 @@ export default function App() {
         </div>}
         {section === 'settings' && <div className="module-view">
           <div className="page-heading"><div><span className="eyebrow-dark">وضعیت و نگهداری</span><h1>تنظیمات و عیب‌یابی</h1><p>گزارش‌های فنی محلی برای بررسی خطاهای مرورگر؛ نشانی کامل صفحات در گزارش‌ها حذف یا محدود می‌شود.</p></div><div className="heading-actions"><button className="outline-btn" onClick={() => void refreshDiagnostics()} disabled={diagnosticsLoading}><RotateCw size={16}/> تازه‌سازی گزارش</button><button className="outline-btn" onClick={() => void clearDiagnostics()}><Trash2 size={16}/> پاک‌سازی گزارش‌ها</button></div></div>
+          <section className="manage-group">
+            <div className="manage-group-head"><div className="group-icon"><Download size={18}/></div><b>به‌روزرسانی نرم‌افزار</b><span>{updateState.currentVersion ? 'نسخه نصب‌شده: '+updateState.currentVersion : 'مدیریت نسخه'}</span></div>
+            <div style={{padding:'14px'}}>
+              <p>{updateState.message}</p>
+              {updateState.supported && updateState.status === 'downloading' && <div className="download-progress"><span style={{width:updateState.percent+'%'}}/></div>}
+              {updateState.supported && updateState.status === 'downloading' && <small>{updateState.percent}%</small>}
+              {!updateState.supported && <p>به‌روزرسانی خودکار فقط در نسخه نصب‌شده ویندوز فعال است.</p>}
+              <div className="heading-actions">
+                <button className="outline-btn" onClick={() => void checkForUpdates()} disabled={!updateState.supported || updateState.status === 'checking' || updateState.status === 'downloading'}><RotateCw size={16}/> بررسی نسخه جدید</button>
+                {updateState.status === 'available' && <button className="primary-btn" onClick={() => void downloadUpdate()}><Download size={16}/> دانلود نسخه {updateState.version}</button>}
+                {updateState.status === 'downloaded' && <button className="primary-btn" onClick={() => void installUpdate()}><Check size={16}/> نصب و راه‌اندازی مجدد</button>}
+              </div>
+            </div>
+          </section>
           <section className="manage-group">
             <div className="manage-group-head"><div className="group-icon"><FileText size={18}/></div><b>پشتیبان اطلاعات میزکار</b></div>
             <div style={{padding:'14px'}}>
