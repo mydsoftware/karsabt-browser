@@ -66,6 +66,12 @@ class MainActivity : Activity() {
         uiView.settings.allowUniversalAccessFromFileURLs = false
         uiView.addJavascriptInterface(CafeBridge(), "AndroidCafeBrowser")
         uiView.webViewClient = object : WebViewClient() {
+            override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+                if (request?.isForMainFrame == true) BrowserDiagnostics.record(this@MainActivity, "dashboard", "webview-${error?.errorCode}", error?.description)
+            }
+            override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, response: WebResourceResponse?) {
+                if (request?.isForMainFrame == true) BrowserDiagnostics.record(this@MainActivity, "dashboard-http", "http-${response?.statusCode}", response?.reasonPhrase)
+            }
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                 val requestUrl = request?.url ?: return null
                 return assetLoader.shouldInterceptRequest(requestUrl)
@@ -140,6 +146,12 @@ class MainActivity : Activity() {
         }
         view.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ -> startDownload(url, userAgent, contentDisposition, mimeType) }
         view.webViewClient = object : WebViewClient() {
+            override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+                if (request?.isForMainFrame == true) BrowserDiagnostics.record(this@MainActivity, "browser-tab", "webview-${error?.errorCode}", error?.description)
+            }
+            override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, response: WebResourceResponse?) {
+                if (request?.isForMainFrame == true) BrowserDiagnostics.record(this@MainActivity, "browser-tab-http", "http-${response?.statusCode}", response?.reasonPhrase)
+            }
             override fun onPageFinished(view: WebView?, url: String?) {
                 if (!url.isNullOrBlank() && (url.startsWith("https://") || url.startsWith("http://"))) {
                     val title = view?.title ?: Uri.parse(url).host.orEmpty()
