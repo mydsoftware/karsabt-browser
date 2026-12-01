@@ -87,7 +87,8 @@ abstract class IsolatedProfileActivity : Activity() {
     private fun handleControlIntent(commandIntent: android.content.Intent?) {
         if (commandIntent?.action != ACTION_CONTROL_PROFILE || !::webContainer.isInitialized) return
         val command = commandIntent.getStringExtra("command") ?: return
-        val tabId = commandIntent.getIntExtra("tabId", -1)
+        val requestedTabId = commandIntent.getIntExtra("tabId", -1)
+        val tabId = if (requestedTabId > 0) tabs.keys.elementAtOrNull(requestedTabId - 1) ?: -1 else -1
         val rawUrl = commandIntent.getStringExtra("url").orEmpty()
         when (command) {
             "new" -> createTab(validatedWebUrl(rawUrl) ?: "https://www.google.com")
@@ -290,7 +291,7 @@ abstract class IsolatedProfileActivity : Activity() {
             .apply()
         val snapshotTabs = JSONArray()
         tabs.values.forEach { tab ->
-            snapshotTabs.put(org.json.JSONObject().put("id", tab.id).put("title", tab.title).put("url", tab.url))
+            snapshotTabs.put(org.json.JSONObject().put("id", tabs.keys.indexOf(tab.id) + 1).put("title", tab.title).put("url", tab.url))
         }
         runCatching {
             contentResolver.call(ProfileBridgeProvider.URI, ProfileBridgeProvider.METHOD_PUBLISH, null,
