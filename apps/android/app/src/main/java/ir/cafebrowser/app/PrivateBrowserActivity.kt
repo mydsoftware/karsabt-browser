@@ -26,6 +26,7 @@ import android.widget.Toast
 import android.content.Context
 
 class PrivateBrowserActivity : Activity() {
+    private val sitePermissions by lazy { SitePermissionController(this) }
     private val privateTabs = mutableListOf<WebView>()
     private var activeTabIndex = -1
     private lateinit var address: EditText
@@ -90,10 +91,10 @@ class PrivateBrowserActivity : Activity() {
         webView.settings.javaScriptCanOpenWindowsAutomatically = false
         webView.webChromeClient = object : WebChromeClient() {
             override fun onPermissionRequest(request: android.webkit.PermissionRequest?) {
-                request?.deny()
+                sitePermissions.onPermissionRequest(request)
             }
             override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: android.webkit.GeolocationPermissions.Callback?) {
-                callback?.invoke(origin, false, false)
+                sitePermissions.onGeolocationPrompt(origin, callback)
             }
         }
         webView.webViewClient = object : WebViewClient() {
@@ -197,6 +198,7 @@ class PrivateBrowserActivity : Activity() {
     }
 
     override fun onDestroy() {
+        sitePermissions.cancelPending()
         if (!closing) {
             privateTabs.forEach { it.stopLoading(); it.destroy() }
             privateTabs.clear()
