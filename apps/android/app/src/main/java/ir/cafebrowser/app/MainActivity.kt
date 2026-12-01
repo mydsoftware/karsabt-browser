@@ -90,6 +90,8 @@ class MainActivity : Activity() {
                     "reload: (id) => Promise.resolve(AndroidCafeBrowser.reload(String(id)))," +
                     "showBrowser: (v,id) => Promise.resolve(AndroidCafeBrowser.showBrowser(v,id === undefined ? '' : String(id)))," +
                     "openPrivateBrowser: () => Promise.resolve(AndroidCafeBrowser.openPrivateBrowser())," +
+                    "readDiagnostics: () => Promise.resolve(AndroidCafeBrowser.readDiagnostics())," +
+                    "clearDiagnostics: () => Promise.resolve(AndroidCafeBrowser.clearDiagnostics())," +
                     "listProfiles: () => Promise.resolve(JSON.parse(AndroidCafeBrowser.listProfiles()))," +
                     "createProfile: (name) => { const p = JSON.parse(AndroidCafeBrowser.createProfile(String(name))); return Promise.resolve(p.error ? null : p); }," +
                     "switchProfile: (id) => { const p = JSON.parse(AndroidCafeBrowser.switchProfile(String(id))); return Promise.resolve(p.error ? null : p); }," +
@@ -245,6 +247,9 @@ class MainActivity : Activity() {
     }
 
     inner class CafeBridge {
+
+        @JavascriptInterface fun readDiagnostics(): String = BrowserDiagnostics.read(this@MainActivity)
+        @JavascriptInterface fun clearDiagnostics(): Boolean = BrowserDiagnostics.clear(this@MainActivity)
 
         @JavascriptInterface fun listProfiles(): String = profilesPayload().toString()
         @JavascriptInterface fun createProfile(rawName: String): String {
