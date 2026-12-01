@@ -39,6 +39,9 @@ function getProfileSession(isPrivate = false) {
 function attachDownloadListener(browserSession) {
   if (downloadSessions.has(browserSession)) return;
   downloadSessions.add(browserSession);
+  // Deny browser permissions by default for every persistent profile session.
+  browserSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  browserSession.setPermissionCheckHandler(() => false);
   const owningProfileId = activeProfileId;
   browserSession.on('will-download', (_event, item) => {
     const downloadId = randomUUID();
@@ -85,6 +88,7 @@ function createBrowserTab(id, isPrivate = privateTabIds.has(String(id))) {
     if (!privateSessions.has(browserSession)) {
       privateSessions.add(browserSession);
       browserSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+      browserSession.setPermissionCheckHandler(() => false);
       browserSession.on('will-download', (_event, item) => item.cancel());
     }
   } else {
@@ -260,6 +264,7 @@ app.whenReady().then(() => {
   loadProfiles();
   saveProfiles();
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  session.defaultSession.setPermissionCheckHandler(() => false);
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
