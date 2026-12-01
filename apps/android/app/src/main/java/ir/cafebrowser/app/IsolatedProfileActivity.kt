@@ -47,6 +47,7 @@ abstract class IsolatedProfileActivity : Activity() {
 
     companion object {
         const val ACTION_CLEAR_PROFILE = "ir.cafebrowser.app.action.CLEAR_PROFILE_DATA"
+        const val ACTION_CONTROL_PROFILE = "ir.cafebrowser.app.action.CONTROL_PROFILE"
         private const val MAX_TABS = 12
         private const val STATE_URLS = "profile_tab_urls"
         private const val STATE_ACTIVE = "profile_active_tab"
@@ -71,12 +72,47 @@ abstract class IsolatedProfileActivity : Activity() {
             return
         }
         buildBrowser(savedInstanceState)
+        handleControlIntent(intent)
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.action == ACTION_CLEAR_PROFILE) clearProfileDataAndExit()
+        when (intent.action) {
+            ACTION_CLEAR_PROFILE -> clearProfileDataAndExit()
+            ACTION_CONTROL_PROFILE -> handleControlIntent(intent)
+        }
+    }
+
+    private fun handleControlIntent(commandIntent: android.content.Intent?) {
+        if (commandIntent?.action != ACTION_CONTROL_PROFILE || !::webContainer.isInitialized) return
+        val command = commandIntent.getStringExtra("command") ?: return
+        val tabId = commandIntent.getIntExtra("tabId", -1)
+        val rawUrl = commandIntent.getStringExtra("url").orEmpty()
+        when (command) {
+            "new" -> createTab(validatedWebUrl(rawUrl) ?: "https://www.google.com")
+            "activate" -> if (tabId > 0) activateTab(tabId)
+            "close" -> if (tabId > 0 && tabs.containsKey(tabId)) {
+                if (activeTabId == tabId) closeActiveTab() else {
+                    val tab = tabs.remove(tabId)
+                    if (tab != null) {
+                        tab.web.stopLoading()
+                        webContainer.removeView(tab.web)
+                        tab.web.destroy()
+                        tabStrip.removeView(tab.button)
+                        persistTabs()
+                    }
+                }
+            }
+            "navigate" -> {
+                val safeUrl = validatedWebUrl(rawUrl)
+                if (safeUrl != null) (tabs[tabId] ?: tabs[activeTabId])?.web?.loadUrl(safeUrl)
+            }
+            "back" -> activeWeb()?.let { if (it.canGoBack()) it.goBack() }
+            "forward" -> activeWeb()?.let { if (it.canGoForward()) it.goForward() }
+            "reload" -> activeWeb()?.reload()
+        }
+        persistTabs()
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -252,6 +288,18 @@ abstract class IsolatedProfileActivity : Activity() {
             .putString("urls", urls.toString())
             .putInt("activeIndex", activeIndex)
             .apply()
+        val snapshotTabs = JSONArray()
+        tabs.values.forEach { tab ->
+            snapshotTabs.put(org.json.JSONObject().put("id", tab.id).put("title", tab.title).put("url", tab.url))
+        }
+        runCatching {
+            contentResolver.call(ProfileBridgeProvider.URI, ProfileBridgeProvider.METHOD_PUBLISH, null,
+                Bundle().apply {
+                    putInt("slot", slot)
+                    putString("tabs", snapshotTabs.toString())
+                    putInt("activeTabId", activeTabId ?: -1)
+                })
+        }
     }
 
     private fun clearProfileDataAndExit() {
@@ -266,6 +314,7 @@ abstract class IsolatedProfileActivity : Activity() {
         tabs.clear()
         webViewsDestroyed = true
         profileTabPreferences().edit().clear().apply()
+        runCatching { contentResolver.call(ProfileBridgeProvider.URI, ProfileBridgeProvider.METHOD_CLEAR, null, Bundle().apply { putInt("slot", slot) }) }
         WebStorage.getInstance().deleteAllData()
         runCatching {
             val database = WebViewDatabase.getInstance(this)
