@@ -25,7 +25,7 @@ class ProfileBridgeProvider : ContentProvider() {
         return when (method) {
             METHOD_PUBLISH -> {
                 val snapshot = JSONObject().put("slot", slot)
-                    .put("tabs", extras?.getString("tabs") ?: "[]")
+                    .put("tabs", org.json.JSONArray(extras?.getString("tabs") ?: "[]"))
                     .put("activeTabId", extras?.getInt("activeTabId", -1) ?: -1)
                     .put("updatedAt", System.currentTimeMillis())
                 preferences.edit().putString(key, snapshot.toString()).commit()
