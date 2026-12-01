@@ -162,6 +162,7 @@ export default function App() {
   const [historySearch, setHistorySearch] = useState('');
   const [downloads, setDownloads] = useState<DownloadEntry[]>(readStoredDownloads);
   const [query, setQuery] = useState('');
+  const [bookmarkSort, setBookmarkSort] = useState<'custom' | 'title'>('custom');
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const [noticeFilter, setNoticeFilter] = useState('all');
   const [showBookmarkForm, setShowBookmarkForm] = useState(false);
@@ -381,9 +382,11 @@ export default function App() {
   const unreadCount = notices.filter(n => !n.read).length;
   const filteredHistory = history.filter(item => !historySearch || (item.title + ' ' + item.url).toLowerCase().includes(historySearch.toLowerCase()));
   const allBookmarks = groups.flatMap(g => g.items);
-  const filteredGroups = useMemo(() => groups.map(g => ({
-    ...g, items: g.items.filter(b => !query || (b.title + ' ' + (b.description || '') + ' ' + b.url).toLowerCase().includes(query.toLowerCase()))
-  })).filter(g => g.items.length > 0 || !query), [groups, query]);
+  const filteredGroups = useMemo(() => groups.map(g => {
+    const items = g.items.filter(b => !query || (b.title + ' ' + (b.description || '') + ' ' + b.url).toLowerCase().includes(query.toLowerCase()));
+    if (bookmarkSort === 'title') items.sort((a, b) => a.title.localeCompare(b.title, 'fa'));
+    return { ...g, items };
+  }).filter(g => g.items.length > 0 || !query), [groups, query, bookmarkSort]);
   const filteredNotices = notices.filter(n =>
     (noticeFilter === 'all' || (noticeFilter === 'unread' ? !n.read : n.priority === 'high')) &&
     (!noticeSearch || (n.title + ' ' + n.body + ' ' + n.category).includes(noticeSearch))
@@ -673,7 +676,7 @@ export default function App() {
         </div>}
         {(section === 'bookmarks' || section === 'services') && <div className="module-view">
           <div className="page-heading"><div><span className="eyebrow-dark">بانک سامانه‌ها</span><h1>{section === 'services' ? 'دسته‌بندی خدمات کافی‌نت' : 'مدیریت بوکمارک‌ها'}</h1><p>دسته‌بندی‌ها و میانبرهای خود را متناسب با خدمات کافی‌نت تنظیم کنید.</p></div><div className="heading-actions"><button className="outline-btn" onClick={importBookmarks}>ورود فایل</button><button className="outline-btn" onClick={exportBookmarks}>خروجی JSON</button><button className="outline-btn" onClick={() => setShowGroupForm(true)}><FolderPlus size={16}/> دسته جدید</button><button className="primary-btn" onClick={() => { setEditingBookmark(null); setBookmarkTitle(''); setBookmarkUrl(''); setBookmarkGroup(groups[0]?.id || ''); setShowBookmarkForm(true); }}><Plus size={16}/> افزودن سامانه</button></div></div>
-          <div className="manage-search"><Search/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="جستجو در نام سامانه‌ها..."/><span>{allBookmarks.length} سامانه</span></div>
+          <div className="manage-search"><Search/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="جستجو در نام سامانه‌ها..."/><span>{allBookmarks.length} سامانه</span><button className="outline-btn" onClick={() => setBookmarkSort(old => old === 'custom' ? 'title' : 'custom')}>{bookmarkSort === 'custom' ? 'مرتب‌سازی الفبایی' : 'ترتیب دستی'}</button></div>
           <div className="manage-groups">{filteredGroups.map(g => <section className="manage-group" key={g.id}><div className="manage-group-head"><div className="group-icon">{iconFor(g.icon)}</div><b>{g.title}</b><span>{g.items.length} مورد</span><button className="icon-btn" title="حذف دسته" onClick={() => { if (confirm('این دسته و میانبرهای آن حذف شود؟')) setGroups(old => old.filter(x => x.id !== g.id)); }}><Trash2 size={15}/></button></div><div className="manage-bookmarks">{g.items.map(b => <div className="manage-bookmark" key={b.id}><span className="site-favicon">{b.title.slice(0,1)}</span><div><b>{b.title}</b><small>{b.url}</small></div><button className="text-btn" onClick={() => void navigate(b.url)}>باز کردن</button><button className="icon-btn" title="ویرایش سامانه" onClick={() => editBookmark(g.id, b)}><Pencil size={15}/></button><button className="icon-btn danger" title="حذف میانبر" onClick={() => removeBookmark(g.id, b.id)}><Trash2 size={15}/></button></div>)}</div></section>)}</div>
           {showBookmarkForm && <div className="modal-backdrop" onClick={() => setShowBookmarkForm(false)}><form className="dialog" onSubmit={addBookmark} onClick={e => e.stopPropagation()}><div className="dialog-head"><b>{editingBookmark ? 'ویرایش سامانه' : 'افزودن سامانه'}</b><button type="button" onClick={() => setShowBookmarkForm(false)}><X/></button></div><label>نام سامانه<input autoFocus value={bookmarkTitle} onChange={e => setBookmarkTitle(e.target.value)} required/></label><label>نشانی اینترنتی<input value={bookmarkUrl} onChange={e => setBookmarkUrl(e.target.value)} required placeholder="https://example.ir"/></label><label>دسته‌بندی<select value={bookmarkGroup} onChange={e => setBookmarkGroup(e.target.value)}>{groups.map(g => <option value={g.id} key={g.id}>{g.title}</option>)}</select></label><button className="primary-btn">{editingBookmark ? 'ذخیره تغییرات' : 'ذخیره سامانه'}</button></form></div>}
           {showGroupForm && <div className="modal-backdrop" onClick={() => setShowGroupForm(false)}><form className="dialog" onSubmit={addGroup} onClick={e => e.stopPropagation()}><div className="dialog-head"><b>ایجاد دسته‌بندی</b><button type="button" onClick={() => setShowGroupForm(false)}><X/></button></div><label>عنوان دسته<input autoFocus value={groupTitle} onChange={e => setGroupTitle(e.target.value)} required placeholder="مثلاً خدمات بانکی"/></label><button className="primary-btn">ایجاد دسته</button></form></div>}
