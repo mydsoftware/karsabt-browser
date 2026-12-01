@@ -151,6 +151,7 @@ export default function App() {
   const [diagnosticsLoading, setDiagnosticsLoading] = useState(false);
   const [diagnosticsMessage, setDiagnosticsMessage] = useState('');
   const [siteDataMessage, setSiteDataMessage] = useState('');
+  const [backupMessage, setBackupMessage] = useState('');
   const [tabs, setTabs] = useState<Tab[]>(readStoredTabs);
   const [active, setActive] = useState(() => {
     const saved = Number(localStorage.getItem(scopedStorageKey('karsabt.activeTab')));
@@ -439,6 +440,73 @@ export default function App() {
     link.download = 'karsabt-workspace-backup.json';
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(href), 1000);
+  }
+
+  async function importWorkspaceBackup(file: File) {
+    if (file.size > 10 * 1024 * 1024) { setBackupMessage('حجم فایل پشتیبان نباید بیشتر از ۱۰ مگابایت باشد.'); return; }
+    try {
+      const backup = JSON.parse(await file.text());
+      const data = backup?.data;
+      if (backup?.product !== 'Karsabt Browser' || backup?.schemaVersion !== 1 || !data ||
+          !Array.isArray(data.groups) || !Array.isArray(data.notices) || !Array.isArray(data.history) ||
+          !Array.isArray(data.customers) || !Array.isArray(data.orders)) {
+        throw new Error('ساختار یا نسخه فایل پشتیبان معتبر نیست.');
+      }
+      if ([data.groups.length, data.notices.length, data.history.length, data.customers.length, data.orders.length].some(n => n > 5000)) {
+        throw new Error('تعداد رکوردهای فایل از حد مجاز بیشتر است.');
+      }
+      const validGroups: BookmarkGroup[] = data.groups.filter((g: any) =>
+        g && typeof g.id === 'string' && typeof g.title === 'string' && Array.isArray(g.items)
+      ).slice(0, 100).map((g: any) => ({
+        id: g.id.slice(0, 100), title: g.title.slice(0, 100),
+        icon: typeof g.icon === 'string' ? g.icon.slice(0, 40) : 'folder',
+        items: g.items.filter((b: any) => b && typeof b.id === 'string' && typeof b.title === 'string' &&
+          typeof b.url === 'string' && /^https?:\/\//i.test(b.url)).slice(0, 500).map((b: any) => ({
+          id: b.id.slice(0, 100), title: b.title.slice(0, 160), url: b.url.slice(0, 2048),
+          description: typeof b.description === 'string' ? b.description.slice(0, 500) : '',
+          pinned: b.pinned === true
+        }))
+      }));
+      const validNotices: Notice[] = data.notices.filter((n: any) =>
+        n && typeof n.id === 'string' && typeof n.title === 'string' && typeof n.body === 'string'
+      ).slice(0, 2000).map((n: any) => ({
+        id: n.id.slice(0, 100), title: n.title.slice(0, 160), body: n.body.slice(0, 4000),
+        category: typeof n.category === 'string' ? n.category.slice(0, 80) : 'عمومی',
+        date: typeof n.date === 'string' ? n.date : new Date().toISOString(),
+        read: n.read === true, priority: n.priority === 'high' ? 'high' : 'normal',
+        ...(typeof n.remindAt === 'string' ? { remindAt: n.remindAt } : {}),
+        notified: n.notified === true
+      }));
+      const validHistory: HistoryEntry[] = data.history.filter((h: any) =>
+        h && typeof h.id === 'string' && typeof h.url === 'string' && /^https?:\/\//i.test(h.url)
+      ).slice(0, 1000).map((h: any) => ({
+        id: h.id.slice(0, 100), url: h.url.slice(0, 2048),
+        title: typeof h.title === 'string' ? h.title.slice(0, 200) : '',
+        visitedAt: typeof h.visitedAt === 'string' ? h.visitedAt : new Date().toISOString()
+      }));
+      const validCustomers: Customer[] = data.customers.filter((u: any) =>
+        u && typeof u.id === 'string' && typeof u.name === 'string' && typeof u.phone === 'string'
+      ).slice(0, 5000).map((u: any) => ({
+        id: u.id.slice(0, 100), name: u.name.slice(0, 100), phone: u.phone.slice(0, 30),
+        notes: typeof u.notes === 'string' ? u.notes.slice(0, 1000) : '',
+        createdAt: typeof u.createdAt === 'string' ? u.createdAt : new Date().toISOString()
+      }));
+      const customerIds = new Set(validCustomers.map(u => u.id));
+      const validOrders: ServiceOrder[] = data.orders.filter((o: any) =>
+        o && typeof o.id === 'string' && typeof o.customerId === 'string' && customerIds.has(o.customerId) &&
+        typeof o.service === 'string' && Number.isFinite(o.amount) && o.amount >= 0
+      ).slice(0, 5000).map((o: any) => ({
+        id: o.id.slice(0, 100), customerId: o.customerId.slice(0, 100), service: o.service.slice(0, 120),
+        amount: o.amount, status: ['new', 'in-progress', 'done', 'cancelled'].includes(o.status) ? o.status : 'new',
+        createdAt: typeof o.createdAt === 'string' ? o.createdAt : new Date().toISOString()
+      }));
+      if (!window.confirm('اطلاعات فعلی این پروفایل با اطلاعات فایل پشتیبان جایگزین شود؟ این عملیات قابل بازگشت نیست.')) return;
+      setGroups(validGroups); setNotices(validNotices); setHistory(validHistory);
+      setCustomers(validCustomers); setOrders(validOrders);
+      setBackupMessage('بازیابی انجام شد؛ ' + validCustomers.length + ' مشتری و ' + validOrders.length + ' سفارش وارد شد.');
+    } catch (error) {
+      setBackupMessage(error instanceof Error ? error.message : 'خواندن فایل پشتیبان ناموفق بود.');
+    }
   }
 
   async function clearSiteData() {
@@ -825,6 +893,9 @@ export default function App() {
             <div style={{padding:'14px'}}>
               <p>از بوکمارک‌ها، یادآورها، تاریخچه، مشتریان و سفارش‌ها یک نسخه JSON تهیه می‌کند. این فایل رمزنگاری نشده است؛ آن را در اختیار دیگران قرار ندهید.</p>
               <button className="outline-btn" onClick={exportWorkspaceBackup}><Download size={16}/> دریافت نسخه پشتیبان</button>
+              <input id="workspace-backup-import" type="file" accept="application/json,.json" style={{display:'none'}} onChange={e => { const file = e.currentTarget.files?.[0]; if (file) void importWorkspaceBackup(file); e.currentTarget.value = ''; }} />
+              <button className="outline-btn" style={{marginInlineStart:8}} onClick={() => document.getElementById('workspace-backup-import')?.click()}>بازیابی نسخه پشتیبان</button>
+              {backupMessage && <p role="status">{backupMessage}</p>}
             </div>
           </section>
           <section className="manage-group">
