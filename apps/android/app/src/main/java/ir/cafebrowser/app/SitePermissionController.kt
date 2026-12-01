@@ -7,7 +7,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
-import androidx.core.content.ContextCompat
 
 /** Native, session-only consent for explicitly supported HTTPS site permissions. */
 class SitePermissionController(private val activity: Activity) {
@@ -67,7 +66,7 @@ class SitePermissionController(private val activity: Activity) {
     private fun continueWebPermission() {
         val pending = pendingWeb ?: return
         val missing = pending.permissions.filter {
-            ContextCompat.checkSelfPermission(activity, it) != PackageManager.PERMISSION_GRANTED
+            activity.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
         }.toTypedArray()
         if (missing.isEmpty()) {
             pendingWeb = null
@@ -99,8 +98,8 @@ class SitePermissionController(private val activity: Activity) {
             GEO_PERMISSION_REQUEST -> {
                 val pending = pendingGeo ?: return true
                 val granted = grantResults.isNotEmpty() &&
-                    (ContextCompat.checkSelfPermission(activity, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-                     ContextCompat.checkSelfPermission(activity, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED)
+                    (activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                     activity.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED)
                 pendingGeo = null
                 runCatching { pending.second.invoke(pending.first, granted, false) }
                 return true
