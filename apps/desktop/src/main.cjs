@@ -1,5 +1,6 @@
 const { app, BrowserWindow, WebContentsView, ipcMain, session, shell, dialog } = require('electron');
 const { randomUUID } = require('node:crypto');
+const { autoUpdater } = require('electron-updater');
 const path = require('node:path');
 const fs = require('node:fs');
 
@@ -138,6 +139,34 @@ function attachDownloadListener(browserSession) {
   });
 }
 
+
+
+let updaterState = { status: 'idle', version: app.getVersion(), message: 'آماده بررسی به‌روزرسانی', percent: 0 };
+function publishUpdaterState(patch) {
+  updaterState = { ...updaterState, ...patch };
+  if (win && !win.isDestroyed()) win.webContents.send('browser:update-state', updaterState);
+}
+function configureAutoUpdater() {
+  if (!app.isPackaged || process.platform !== 'win32') return;
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = false;
+  autoUpdater.allowDowngrade = false;
+  autoUpdater.allowPrerelease = false;
+  autoUpdater.logger = {
+    info: (...args) => logDiagnostic('updater-info', args.join(' ').slice(0, 500)),
+    warn: (...args) => logDiagnostic('updater-warn', args.join(' ').slice(0, 500)),
+    error: (...args) => logDiagnostic('updater-error', args.join(' ').slice(0, 500))
+  };
+  autoUpdater.on('checking-for-update', () => publishUpdaterState({ status: 'checking', message: 'در حال بررسی نسخه‌های جدید…', percent: 0 }));
+  autoUpdater.on('update-available', info => publishUpdaterState({ status: 'available', version: info.version, message: 'نسخه جدید آماده دریافت است.', percent: 0 }));
+  autoUpdater.on('update-not-available', info => publishUpdaterState({ status: 'current', version: info.version || app.getVersion(), message: 'نرم‌افزار به‌روز است.', percent: 0 }));
+  autoUpdater.on('download-progress', progress => publishUpdaterState({ status: 'downloading', percent: Math.max(0, Math.min(100, Math.round(progress.percent || 0))), message: 'در حال دریافت به‌روزرسانی…' }));
+  autoUpdater.on('update-downloaded', info => publishUpdaterState({ status: 'downloaded', version: info.version, percent: 100, message: 'به‌روزرسانی دریافت شد و آماده نصب است.' }));
+  autoUpdater.on('error', error => {
+    logDiagnostic('updater-failed', error instanceof Error ? error.message : String(error));
+    publishUpdaterState({ status: 'error', message: 'بررسی یا دریافت به‌روزرسانی ناموفق بود. اتصال اینترنت و انتشار GitHub را بررسی کنید.' });
+  });
+}
 
 function browserBounds() {
   const [width, height] = win.getContentSize();
@@ -285,6 +314,27 @@ function createWindow() {
   });
 }
 
+
+ipcMain.handle('browser:update-state', event => {
+  if (!trustedUi(event)) return null;
+  return { ...updaterState, currentVersion: app.getVersion(), supported: app.isPackaged && process.platform === 'win32' };
+});
+ipcMain.handle('browser:update-check', async event => {
+  if (!trustedUi(event) || !app.isPackaged || process.platform !== 'win32') return false;
+  try { await autoUpdater.checkForUpdates(); return true; }
+  catch (error) { logDiagnostic('updater-check-failed', error instanceof Error ? error.message : String(error)); publishUpdaterState({ status: 'error', message: 'اتصال به سرویس به‌روزرسانی برقرار نشد.' }); return false; }
+});
+ipcMain.handle('browser:update-download', async event => {
+  if (!trustedUi(event) || !app.isPackaged || process.platform !== 'win32' || updaterState.status !== 'available') return false;
+  try { await autoUpdater.downloadUpdate(); return true; }
+  catch (error) { logDiagnostic('updater-download-failed', error instanceof Error ? error.message : String(error)); publishUpdaterState({ status: 'error', message: 'دانلود به‌روزرسانی ناموفق بود.' }); return false; }
+});
+ipcMain.handle('browser:update-install', event => {
+  if (!trustedUi(event) || !app.isPackaged || process.platform !== 'win32' || updaterState.status !== 'downloaded') return false;
+  setImmediate(() => autoUpdater.quitAndInstall(false, true));
+  return true;
+});
+
 ipcMain.handle('browser:print-page', async event => {
   if (!trustedUi(event) || !activeTabId) return false;
   const view = browserTabs.get(activeTabId);
@@ -415,6 +465,7 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
   createWindow();
+  configureAutoUpdater();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 app.on('before-quit', event => {
