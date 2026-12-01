@@ -26,6 +26,7 @@ import android.widget.Toast
 import org.json.JSONArray
 
 abstract class IsolatedProfileActivity : Activity() {
+    private val sitePermissions by lazy { SitePermissionController(this) }
     protected abstract val slot: Int
 
     private lateinit var address: EditText
@@ -202,10 +203,10 @@ abstract class IsolatedProfileActivity : Activity() {
         }
         view.webChromeClient = object : WebChromeClient() {
             override fun onPermissionRequest(request: android.webkit.PermissionRequest?) {
-                request?.deny()
+                sitePermissions.onPermissionRequest(request)
             }
             override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: android.webkit.GeolocationPermissions.Callback?) {
-                callback?.invoke(origin, false, false)
+                sitePermissions.onGeolocationPrompt(origin, callback)
             }
             override fun onReceivedTitle(view: WebView?, title: String?) {
                 if (!title.isNullOrBlank()) {
@@ -383,7 +384,12 @@ abstract class IsolatedProfileActivity : Activity() {
         if (current?.canGoBack() == true) current.goBack() else if (tabs.size > 1) closeActiveTab() else finish()
     }
 
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        if (!sitePermissions.onRequestPermissionsResult(requestCode, grantResults)) super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    }
+
     override fun onDestroy() {
+        sitePermissions.cancelPending()
         if (!webViewsDestroyed) {
             tabs.values.forEach { tab ->
                 tab.web.stopLoading()
