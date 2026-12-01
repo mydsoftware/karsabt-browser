@@ -179,6 +179,27 @@ export default function App() {
     finally { setProfileTabsLoading(false); }
   }
 
+  useEffect(() => {
+    if (section !== 'profile-tabs') return;
+    let disposed = false;
+    const refresh = async () => {
+      const profile = profiles.find(item => item.id === activeProfileId);
+      if (!profile?.slot || !window.cafeBrowser?.listProfileTabs) {
+        if (!disposed) setProfileTabs(null);
+        return;
+      }
+      try {
+        const snapshot = await window.cafeBrowser.listProfileTabs(profile.slot);
+        if (!disposed && snapshot && Array.isArray(snapshot.tabs)) setProfileTabs(snapshot);
+      } catch {
+        // Keep the last known snapshot when the isolated process is temporarily unavailable.
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(() => { void refresh(); }, 1500);
+    return () => { disposed = true; window.clearInterval(timer); };
+  }, [section, activeProfileId, profiles]);
+
   async function controlProfileTab(command: string, tabId = -1, url = '') {
     const profile = profiles.find(item => item.id === activeProfileId);
     if (!profile?.slot || !window.cafeBrowser?.controlProfileTab) return;
