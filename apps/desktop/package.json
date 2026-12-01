@@ -7,7 +7,7 @@
     "dev": "electron .",
     "start": "electron .",
     "pack": "npm run copy-ui && electron-builder --dir",
-    "dist": "npm run copy-ui && electron-builder",
+    "dist": "npm run copy-ui && electron-builder --win nsis",
     "copy-ui": "node scripts/copy-ui.cjs"
   },
   "devDependencies": {
@@ -33,6 +33,15 @@
       "target": [
         "AppImage"
       ]
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "mydsoftware",
+      "repo": "karsabt-browser",
+      "releaseType": "release"
     }
+  },
+  "dependencies": {
+    "electron-updater": "^6.6.2"
   }
 }
