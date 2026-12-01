@@ -43,6 +43,26 @@ declare global {
 
 const scopedStorageKey = (key: string) => key + '.' + (localStorage.getItem('karsabt.activeProfile') || 'default');
 
+function readStoredTabs(): Tab[] {
+  try {
+    const raw = localStorage.getItem(scopedStorageKey('karsabt.sessionTabs'));
+    if (!raw) return [{ id: 1, title: 'صفحه اصلی', url: '' }];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [{ id: 1, title: 'صفحه اصلی', url: '' }];
+    const restored = parsed.slice(0, 20).flatMap((item: unknown) => {
+      if (!item || typeof item !== 'object') return [];
+      const tab = item as Partial<Tab>;
+      const id = Number(tab.id);
+      const url = typeof tab.url === 'string' && /^https?:\\/\\//i.test(tab.url) ? tab.url : '';
+      if (!Number.isSafeInteger(id) || id < 1 || tab.isPrivate === true) return [];
+      return [{ id, title: typeof tab.title === 'string' ? tab.title.slice(0, 160) : 'تب بازیابی‌شده', url }];
+    });
+    return restored.length ? restored : [{ id: 1, title: 'صفحه اصلی', url: '' }];
+  } catch {
+    return [{ id: 1, title: 'صفحه اصلی', url: '' }];
+  }
+}
+
 const defaultGroups: BookmarkGroup[] = [
   { id: 'registration', title: 'ثبت‌نام آزمون‌ها و آموزش', icon: 'graduation', items: [
     { id: 'sanjesh', title: 'سازمان سنجش', url: 'https://www.sanjesh.org', description: 'آزمون‌ها و پذیرش دانشجو', pinned: true },
@@ -120,8 +140,12 @@ export default function App() {
   const [profileTabs, setProfileTabs] = useState<ProfileTabsSnapshot | null>(null);
   const [profileTabsLoading, setProfileTabsLoading] = useState(false);
   const [activeProfileId, setActiveProfileId] = useState(localStorage.getItem('karsabt.activeProfile') || 'default');
-  const [tabs, setTabs] = useState<Tab[]>([{ id: 1, title: 'صفحه اصلی', url: '' }]);
-  const [active, setActive] = useState(1);
+  const [tabs, setTabs] = useState<Tab[]>(readStoredTabs);
+  const [active, setActive] = useState(() => {
+    const saved = Number(localStorage.getItem(scopedStorageKey('karsabt.activeTab')));
+    const restored = readStoredTabs();
+    return restored.some(tab => tab.id === saved) ? saved : restored[0]?.id || 1;
+  });
   const [section, setSection] = useState('home');
   const [groups, setGroups] = useState<BookmarkGroup[]>(readStoredGroups);
   const [notices, setNotices] = useState<Notice[]>(readStoredNotices);
@@ -147,6 +171,43 @@ export default function App() {
   useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.notices'), JSON.stringify(notices)); }, [notices]);
   useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.history'), JSON.stringify(history.slice(0, 1000))); }, [history]);
   useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.downloads'), JSON.stringify(downloads.slice(0, 500))); }, [downloads]);
+  useEffect(() => {
+    const persistentTabs = tabs.filter(tab => !tab.isPrivate).slice(0, 20);
+    try {
+      localStorage.setItem(scopedStorageKey('karsabt.sessionTabs'), JSON.stringify(persistentTabs));
+      if (persistentTabs.some(tab => tab.id === active)) {
+        localStorage.setItem(scopedStorageKey('karsabt.activeTab'), String(active));
+      }
+    } catch { /* session recovery is best-effort when local storage is unavailable */ }
+  }, [tabs, active]);
+  useEffect(() => {
+    let cancelled = false;
+    async function restoreBrowserSession() {
+      const persistentTabs = tabs.filter(tab => !tab.isPrivate).slice(0, 20);
+      if (!window.cafeBrowser || persistentTabs.length === 0) return;
+      try {
+        for (const tab of persistentTabs) {
+          if (cancelled) return;
+          await window.cafeBrowser.createTab(tab.id, false);
+          if (tab.url) await window.cafeBrowser.navigate(tab.url, tab.id);
+        }
+        if (cancelled) return;
+        const selected = persistentTabs.find(tab => tab.id === active) || persistentTabs[0];
+        await window.cafeBrowser.activateTab(selected.id);
+        await window.cafeBrowser.showBrowser(Boolean(selected.url), selected.id);
+        if (selected.url) {
+          setUrl(selected.url);
+          setSection('browser');
+        }
+      } catch (error) {
+        console.error('Karsabt session restore failed', error);
+      }
+    }
+    void restoreBrowserSession();
+    return () => { cancelled = true; };
+  // Restore exactly once on dashboard startup; profile switching reloads the app.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
     const receiveHistory = (event: Event) => {
       const entry = (event as CustomEvent<{ url: string; title: string; visitedAt: string }>).detail;
