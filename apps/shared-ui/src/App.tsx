@@ -413,7 +413,7 @@ export default function App() {
     const href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = href; link.download = 'karsabt-orders.csv'; link.click();
-    URL.revokeObjectURL(href);
+    window.setTimeout(() => URL.revokeObjectURL(href), 1000);
   }
 
   function removeOrder(id: string) {
@@ -438,7 +438,7 @@ export default function App() {
     link.href = href;
     link.download = 'karsabt-workspace-backup.json';
     link.click();
-    URL.revokeObjectURL(href);
+    window.setTimeout(() => URL.revokeObjectURL(href), 1000);
   }
 
   async function clearSiteData() {
@@ -585,7 +585,7 @@ export default function App() {
     link.href = href;
     link.download = 'karsabt-bookmarks.json';
     link.click();
-    URL.revokeObjectURL(href);
+    window.setTimeout(() => URL.revokeObjectURL(href), 1000);
   }
 
   function importBookmarks() {
