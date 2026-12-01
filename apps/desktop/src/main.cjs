@@ -158,7 +158,13 @@ function configureAutoUpdater() {
     error: (...args) => logDiagnostic('updater-error', args.join(' ').slice(0, 500))
   };
   autoUpdater.on('checking-for-update', () => publishUpdaterState({ status: 'checking', message: 'در حال بررسی نسخه‌های جدید…', percent: 0 }));
-  autoUpdater.on('update-available', info => publishUpdaterState({ status: 'available', version: info.version, message: 'نسخه جدید آماده دریافت است.', percent: 0 }));
+  autoUpdater.on('update-available', info => {
+    publishUpdaterState({ status: 'downloading', version: info.version, message: 'نسخه جدید پیدا شد؛ دریافت خودکار آغاز شد…', percent: 0 });
+    autoUpdater.downloadUpdate().catch(error => {
+      logDiagnostic('updater-auto-download-failed', error instanceof Error ? error.message : String(error));
+      publishUpdaterState({ status: 'error', message: 'دانلود خودکار ناموفق بود. دوباره بررسی نسخه را اجرا کنید.' });
+    });
+  });
   autoUpdater.on('update-not-available', info => publishUpdaterState({ status: 'current', version: info.version || app.getVersion(), message: 'نرم‌افزار به‌روز است.', percent: 0 }));
   autoUpdater.on('download-progress', progress => publishUpdaterState({ status: 'downloading', percent: Math.max(0, Math.min(100, Math.round(progress.percent || 0))), message: 'در حال دریافت به‌روزرسانی…' }));
   autoUpdater.on('update-downloaded', info => publishUpdaterState({ status: 'downloaded', version: info.version, percent: 100, message: 'به‌روزرسانی دریافت شد و آماده نصب است.' }));
