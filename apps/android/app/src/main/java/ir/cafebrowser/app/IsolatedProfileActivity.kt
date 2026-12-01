@@ -215,6 +215,12 @@ abstract class IsolatedProfileActivity : Activity() {
             }
         }
         view.webViewClient = object : WebViewClient() {
+            override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: android.webkit.WebResourceError?) {
+                if (request?.isForMainFrame == true) BrowserDiagnostics.record(this@IsolatedProfileActivity, "isolated-profile", "webview-${error?.errorCode}", error?.description)
+            }
+            override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, response: android.webkit.WebResourceResponse?) {
+                if (request?.isForMainFrame == true) BrowserDiagnostics.record(this@IsolatedProfileActivity, "isolated-profile-http", "http-${response?.statusCode}", response?.reasonPhrase)
+            }
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                 val safeUrl = url?.let(::validatedWebUrl) ?: return
                 tab.url = safeUrl
