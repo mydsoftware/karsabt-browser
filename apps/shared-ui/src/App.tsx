@@ -13,7 +13,7 @@ type ProfileTabInfo = { id: number; title: string; url: string };
 type ProfileTabsSnapshot = { slot: number; tabs: ProfileTabInfo[]; activeTabId: number; updatedAt?: number };
 type BookmarkItem = { id: string; title: string; url: string; description?: string; pinned?: boolean };
 type BookmarkGroup = { id: string; title: string; icon: string; items: BookmarkItem[] };
-type Notice = { id: string; title: string; body: string; category: string; date: string; read: boolean; priority: 'normal' | 'high' };
+type Notice = { id: string; title: string; body: string; category: string; date: string; read: boolean; priority: 'normal' | 'high'; remindAt?: string; notified?: boolean };
 type HistoryEntry = { id: string; url: string; title: string; visitedAt: string };
 type DownloadEntry = { id: string; url: string; filename: string; state: 'progressing' | 'completed' | 'interrupted' | 'cancelled'; receivedBytes: number; totalBytes: number; savePath?: string; startedAt: string };
 
@@ -174,11 +174,32 @@ export default function App() {
   const [groupTitle, setGroupTitle] = useState('');
   const [noticeTitle, setNoticeTitle] = useState('');
   const [noticeBody, setNoticeBody] = useState('');
+  const [noticeReminder, setNoticeReminder] = useState('');
   const [showNoticeForm, setShowNoticeForm] = useState(false);
   const [noticeSearch, setNoticeSearch] = useState('');
 
   useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.bookmarkGroups'), JSON.stringify(groups)); }, [groups]);
   useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.notices'), JSON.stringify(notices)); }, [notices]);
+  useEffect(() => {
+    const checkReminders = () => {
+      const now = Date.now();
+      setNotices(old => {
+        let changed = false;
+        const next = old.map(notice => {
+          if (notice.remindAt && !notice.notified && Date.parse(notice.remindAt) <= now) {
+            changed = true;
+            return { ...notice, notified: true, read: false, priority: 'high' as const };
+          }
+          return notice;
+        });
+        return changed ? next : old;
+      });
+    };
+    checkReminders();
+    const timer = window.setInterval(checkReminders, 30000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.history'), JSON.stringify(history.slice(0, 1000))); }, [history]);
   useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.downloads'), JSON.stringify(downloads.slice(0, 500))); }, [downloads]);
   useEffect(() => {
@@ -566,8 +587,9 @@ export default function App() {
   function addNotice(e: FormEvent) {
     e.preventDefault();
     if (!noticeTitle.trim()) return;
-    setNotices(old => [{ id: crypto.randomUUID(), title: noticeTitle.trim(), body: noticeBody.trim(), category: 'یادداشت مدیر', date: new Date().toISOString(), read: false, priority: 'normal' }, ...old]);
-    setNoticeTitle(''); setNoticeBody(''); setShowNoticeForm(false);
+    const remindAt = noticeReminder ? new Date(noticeReminder).toISOString() : undefined;
+    setNotices(old => [{ id: crypto.randomUUID(), title: noticeTitle.trim(), body: noticeBody.trim(), category: 'یادداشت مدیر', date: new Date().toISOString(), read: false, priority: 'normal', ...(remindAt ? { remindAt, notified: false } : {}) }, ...old]);
+    setNoticeTitle(''); setNoticeBody(''); setNoticeReminder(''); setShowNoticeForm(false);
   }
 
   function markRead(id: string) {
@@ -666,12 +688,12 @@ export default function App() {
               </div>
             </aside>
           </div>
-          {showNoticeForm && <div className="modal-backdrop" onClick={() => setShowNoticeForm(false)}><form className="dialog" onSubmit={addNotice} onClick={e => e.stopPropagation()}><div className="dialog-head"><b>افزودن یادآور</b><button type="button" onClick={() => setShowNoticeForm(false)}><X/></button></div><label>عنوان یادآور<input autoFocus value={noticeTitle} onChange={e => setNoticeTitle(e.target.value)} required placeholder="مثلاً پیگیری مهلت ثبت‌نام"/></label><label>توضیحات<textarea value={noticeBody} onChange={e => setNoticeBody(e.target.value)} placeholder="توضیحات تکمیلی (اختیاری)"/></label><button className="primary-btn">ثبت یادآور</button></form></div>}
+          {showNoticeForm && <div className="modal-backdrop" onClick={() => setShowNoticeForm(false)}><form className="dialog" onSubmit={addNotice} onClick={e => e.stopPropagation()}><div className="dialog-head"><b>افزودن یادآور</b><button type="button" onClick={() => setShowNoticeForm(false)}><X/></button></div><label>عنوان یادآور<input autoFocus value={noticeTitle} onChange={e => setNoticeTitle(e.target.value)} required placeholder="مثلاً پیگیری مهلت ثبت‌نام"/></label><label>توضیحات<textarea value={noticeBody} onChange={e => setNoticeBody(e.target.value)} placeholder="توضیحات تکمیلی (اختیاری)"/></label><label>زمان یادآوری (اختیاری)<input type="datetime-local" value={noticeReminder} onChange={e => setNoticeReminder(e.target.value)}/><small>یادآوری هنگام بازبودن برنامه بررسی می‌شود؛ اگر برنامه بسته باشد، در اجرای بعدی بررسی خواهد شد.</small></label><button className="primary-btn">ثبت یادآور</button></form></div>}
         </div>}
         {section === 'notices' && <div className="module-view">
           <div className="page-heading"><div><span className="eyebrow-dark">اطلاع‌رسانی و یادآوری</span><h1>مرکز اعلان‌ها</h1><p>یادآورهای شخصی و اطلاعیه‌های ثبت‌شده برای محیط کاری شما</p></div><button className="primary-btn" onClick={() => setShowNoticeForm(true)}><Plus size={16}/> افزودن یادآور</button></div>
           <div className="notice-controls"><div className="filter-tabs"><button className={noticeFilter === 'all' ? 'chosen' : ''} onClick={() => setNoticeFilter('all')}>همه</button><button className={noticeFilter === 'unread' ? 'chosen' : ''} onClick={() => setNoticeFilter('unread')}>خوانده‌نشده</button><button className={noticeFilter === 'urgent' ? 'chosen' : ''} onClick={() => setNoticeFilter('urgent')}>مهم</button></div><input value={noticeSearch} onChange={e => setNoticeSearch(e.target.value)} placeholder="جستجو در اعلان‌ها..."/></div>
-          <div className="notice-list">{filteredNotices.length ? filteredNotices.map(n => <article className={`notice-card ${n.read ? 'read' : ''}`} key={n.id}><div className="notice-card-icon"><Bell/></div><div className="notice-card-body"><div className="notice-card-title"><b>{n.title}</b>{!n.read && <span className="new-label">خوانده‌نشده</span>}</div><p>{n.body || 'بدون توضیحات تکمیلی'}</p><small>{n.category} · {new Date(n.date).toLocaleString('fa-IR')}</small></div><button className="icon-btn" title="علامت‌گذاری به‌عنوان خوانده‌شده" onClick={() => markRead(n.id)}><Check/></button></article>) : <div className="empty-state large"><Bell size={28}/><b>اعلانی برای نمایش وجود ندارد</b><p>یادآور جدید ایجاد کنید یا بعداً منابع اطلاع‌رسانی را پیکربندی کنید.</p></div>}</div>
+          <div className="notice-list">{filteredNotices.length ? filteredNotices.map(n => <article className={`notice-card ${n.read ? 'read' : ''}`} key={n.id}><div className="notice-card-icon"><Bell/></div><div className="notice-card-body"><div className="notice-card-title"><b>{n.title}</b>{!n.read && <span className="new-label">خوانده‌نشده</span>}</div><p>{n.body || 'بدون توضیحات تکمیلی'}</p><small>{n.category} · {new Date(n.date).toLocaleString('fa-IR')}{n.remindAt ? ' · یادآوری: ' + new Date(n.remindAt).toLocaleString('fa-IR') : ''}</small></div><button className="icon-btn" title="علامت‌گذاری به‌عنوان خوانده‌شده" onClick={() => markRead(n.id)}><Check/></button></article>) : <div className="empty-state large"><Bell size={28}/><b>اعلانی برای نمایش وجود ندارد</b><p>یادآور جدید ایجاد کنید یا بعداً منابع اطلاع‌رسانی را پیکربندی کنید.</p></div>}</div>
           {showNoticeForm && <div className="modal-backdrop" onClick={() => setShowNoticeForm(false)}><form className="dialog" onSubmit={addNotice} onClick={e => e.stopPropagation()}><div className="dialog-head"><b>افزودن یادآور</b><button type="button" onClick={() => setShowNoticeForm(false)}><X/></button></div><label>عنوان یادآور<input autoFocus value={noticeTitle} onChange={e => setNoticeTitle(e.target.value)} required/></label><label>توضیحات<textarea value={noticeBody} onChange={e => setNoticeBody(e.target.value)}/></label><button className="primary-btn">ثبت یادآور</button></form></div>}
         </div>}
         {(section === 'bookmarks' || section === 'services') && <div className="module-view">
