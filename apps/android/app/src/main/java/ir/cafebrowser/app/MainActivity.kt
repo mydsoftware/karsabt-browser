@@ -90,6 +90,7 @@ class MainActivity : Activity() {
                     "reload: (id) => Promise.resolve(AndroidCafeBrowser.reload(String(id)))," +
                     "showBrowser: (v,id) => Promise.resolve(AndroidCafeBrowser.showBrowser(v,id === undefined ? '' : String(id)))," +
                     "openPrivateBrowser: () => Promise.resolve(AndroidCafeBrowser.openPrivateBrowser())," +
+                    "clearSiteData: () => Promise.resolve(AndroidCafeBrowser.clearSiteData())," +
                     "readDiagnostics: () => Promise.resolve(AndroidCafeBrowser.readDiagnostics())," +
                     "clearDiagnostics: () => Promise.resolve(AndroidCafeBrowser.clearDiagnostics())," +
                     "listProfiles: () => Promise.resolve(JSON.parse(AndroidCafeBrowser.listProfiles()))," +
@@ -247,6 +248,31 @@ class MainActivity : Activity() {
     }
 
     inner class CafeBridge {
+
+        @JavascriptInterface fun clearSiteData(): Boolean {
+            runOnUiThread {
+                browserViews.values.forEach { view ->
+                    view.stopLoading()
+                    view.clearHistory()
+                    view.clearFormData()
+                    view.clearCache(true)
+                }
+                WebStorage.getInstance().deleteAllData()
+                runCatching {
+                    val database = WebViewDatabase.getInstance(this@MainActivity)
+                    database.clearFormData()
+                    database.clearHttpAuthUsernamePassword()
+                    database.clearUsernamePassword()
+                }
+                CookieManager.getInstance().removeAllCookies {
+                    CookieManager.getInstance().flush()
+                    val activeId = profilePreferences().getString("active", "").orEmpty()
+                    val activeSlot = profileEntries().firstOrNull { it.optString("id") == activeId }?.optInt("slot", 0) ?: 0
+                    if (activeSlot in 1..4) launchProfileCleanup(activeSlot)
+                }
+            }
+            return true
+        }
 
         @JavascriptInterface fun readDiagnostics(): String = BrowserDiagnostics.read(this@MainActivity)
         @JavascriptInterface fun clearDiagnostics(): Boolean = BrowserDiagnostics.clear(this@MainActivity)
