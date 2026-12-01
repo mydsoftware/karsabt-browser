@@ -53,7 +53,7 @@ function readStoredTabs(): Tab[] {
       if (!item || typeof item !== 'object') return [];
       const tab = item as Partial<Tab>;
       const id = Number(tab.id);
-      const url = typeof tab.url === 'string' && /^https?:\\/\\//i.test(tab.url) ? tab.url : '';
+      const url = typeof tab.url === 'string' && (tab.url.startsWith('https://') || tab.url.startsWith('http://')) ? tab.url : '';
       if (!Number.isSafeInteger(id) || id < 1 || tab.isPrivate === true) return [];
       return [{ id, title: typeof tab.title === 'string' ? tab.title.slice(0, 160) : 'تب بازیابی‌شده', url }];
     });
