@@ -121,7 +121,6 @@ function attachDownloadListener(browserSession) {
   downloadSessions.add(browserSession);
   const owningProfileId = activeProfileId;
   attachPermissionHandlers(browserSession, owningProfileId, false);
-  const owningProfileId = activeProfileId;
   browserSession.on('will-download', (_event, item) => {
     const downloadId = randomUUID();
     activeDownloads.set(downloadId, item);
