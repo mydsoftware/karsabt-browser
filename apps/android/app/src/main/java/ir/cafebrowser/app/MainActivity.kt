@@ -21,6 +21,7 @@ import android.net.Uri
 import androidx.webkit.WebViewAssetLoader
 
 class MainActivity : Activity() {
+    private val sitePermissions by lazy { SitePermissionController(this) }
     private lateinit var root: FrameLayout
     private lateinit var uiView: WebView
     private lateinit var progress: ProgressBar
@@ -142,15 +143,24 @@ class MainActivity : Activity() {
         return params
     }
 
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        if (!sitePermissions.onRequestPermissionsResult(requestCode, grantResults)) super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    }
+
+    override fun onDestroy() {
+        sitePermissions.cancelPending()
+        super.onDestroy()
+    }
+
     private fun createBrowserTab(id: String): WebView {
         browserViews[id]?.let { return it }
         val view = createWebView()
         view.webChromeClient = object : WebChromeClient() {
             override fun onPermissionRequest(request: android.webkit.PermissionRequest?) {
-                request?.deny()
+                sitePermissions.onPermissionRequest(request)
             }
             override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: android.webkit.GeolocationPermissions.Callback?) {
-                callback?.invoke(origin, false, false)
+                sitePermissions.onGeolocationPrompt(origin, callback)
             }
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 if (activeTabId == id) {
