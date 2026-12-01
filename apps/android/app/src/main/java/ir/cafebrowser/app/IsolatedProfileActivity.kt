@@ -106,7 +106,7 @@ abstract class IsolatedProfileActivity : Activity() {
             }
             "navigate" -> {
                 val safeUrl = validatedWebUrl(rawUrl)
-                if (safeUrl != null) (tabs[tabId] ?: tabs[activeTabId])?.web?.loadUrl(safeUrl)
+                if (safeUrl != null) (tabs[tabId] ?: activeTabId?.let { tabs[it] })?.web?.loadUrl(safeUrl)
             }
             "back" -> activeWeb()?.let { if (it.canGoBack()) it.goBack() }
             "forward" -> activeWeb()?.let { if (it.canGoForward()) it.goForward() }
