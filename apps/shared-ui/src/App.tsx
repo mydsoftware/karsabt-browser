@@ -930,7 +930,7 @@ export default function App() {
               {!updateState.supported && <p>به‌روزرسانی خودکار فقط در نسخه نصب‌شده ویندوز فعال است.</p>}
               <div className="heading-actions">
                 <button className="outline-btn" onClick={() => void checkForUpdates()} disabled={!updateState.supported || updateState.status === 'checking' || updateState.status === 'downloading'}><RotateCw size={16}/> بررسی نسخه جدید</button>
-                {updateState.status === 'available' && <button className="primary-btn" onClick={() => void downloadUpdate()}><Download size={16}/> دانلود نسخه {updateState.version}</button>}
+                {updateState.status === 'available' && <span>نسخه جدید {updateState.version} پیدا شد؛ دریافت آغاز می‌شود…</span>}
                 {updateState.status === 'downloaded' && <button className="primary-btn" onClick={() => void installUpdate()}><Check size={16}/> نصب و راه‌اندازی مجدد</button>}
               </div>
             </div>
