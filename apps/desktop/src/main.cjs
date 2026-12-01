@@ -46,12 +46,81 @@ function getProfileSession(isPrivate = false) {
   if (!privateSessionPartition) privateSessionPartition = 'karsabt-private-' + randomUUID();
   return session.fromPartition(privateSessionPartition);
 }
+function permissionStoreFile() { return path.join(app.getPath('userData'), 'site-permissions.json'); }
+function readPermissionStore() {
+  try {
+    const value = JSON.parse(fs.readFileSync(permissionStoreFile(), 'utf8'));
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  } catch { return {}; }
+}
+function writePermissionStore(value) {
+  fs.mkdirSync(path.dirname(permissionStoreFile()), { recursive: true });
+  fs.writeFileSync(permissionStoreFile(), JSON.stringify(value, null, 2), { mode: 0o600 });
+}
+const permissionLabels = {
+  geolocation: 'موقعیت مکانی',
+  notifications: 'اعلان‌ها',
+  media: 'دوربین یا میکروفون',
+  midi: 'دسترسی MIDI',
+  'clipboard-read': 'خواندن کلیپ‌بورد',
+  'clipboard-sanitized-write': 'نوشتن در کلیپ‌بورد'
+};
+const permissionPrompts = new Map();
+function attachPermissionHandlers(browserSession, profileId, isPrivate = false) {
+  if (isPrivate) {
+    browserSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+    browserSession.setPermissionCheckHandler(() => false);
+    return;
+  }
+  browserSession.setPermissionCheckHandler((_contents, permission, requestingOrigin) => {
+    try {
+      const origin = new URL(requestingOrigin).origin;
+      const store = readPermissionStore();
+      return store?.[profileId]?.[origin]?.[permission] === true;
+    } catch { return false; }
+  });
+  browserSession.setPermissionRequestHandler(async (contents, permission, callback, details) => {
+    let origin = '';
+    try {
+      const raw = details?.requestingUrl || contents.getURL();
+      const parsed = new URL(raw);
+      if (parsed.protocol !== 'https:') { callback(false); return; }
+      origin = parsed.origin;
+    } catch { callback(false); return; }
+    if (!Object.prototype.hasOwnProperty.call(permissionLabels, permission)) { callback(false); return; }
+    const store = readPermissionStore();
+    if (store?.[profileId]?.[origin]?.[permission] === true) { callback(true); return; }
+    const promptKey = profileId + '|' + origin + '|' + permission;
+    if (permissionPrompts.has(promptKey)) { callback(await permissionPrompts.get(promptKey)); return; }
+    const prompt = (async () => {
+      if (!win || win.isDestroyed()) return false;
+      const result = await dialog.showMessageBox(win, {
+        type: 'question', buttons: ['رد کردن', 'اجازه دادن'], defaultId: 0, cancelId: 0, noLink: true,
+        title: 'درخواست مجوز سایت',
+        message: 'این سایت درخواست دسترسی دارد:',
+        detail: origin + '\\n\\nمجوز: ' + permissionLabels[permission] + '\\n\\nاجازه فقط برای همین سایت و همین پروفایل ذخیره می‌شود.'
+      });
+      const granted = result.response === 1;
+      if (granted) {
+        const latest = readPermissionStore();
+        if (!latest[profileId] || typeof latest[profileId] !== 'object') latest[profileId] = {};
+        if (!latest[profileId][origin] || typeof latest[profileId][origin] !== 'object') latest[profileId][origin] = {};
+        latest[profileId][origin][permission] = true;
+        writePermissionStore(latest);
+      }
+      return granted;
+    })().catch(error => { logDiagnostic('permission-prompt-failed', error instanceof Error ? error.message : String(error)); return false; });
+    permissionPrompts.set(promptKey, prompt);
+    const granted = await prompt;
+    permissionPrompts.delete(promptKey);
+    callback(granted);
+  });
+}
 function attachDownloadListener(browserSession) {
   if (downloadSessions.has(browserSession)) return;
   downloadSessions.add(browserSession);
-  // Deny browser permissions by default for every persistent profile session.
-  browserSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
-  browserSession.setPermissionCheckHandler(() => false);
+  const owningProfileId = activeProfileId;
+  attachPermissionHandlers(browserSession, owningProfileId, false);
   const owningProfileId = activeProfileId;
   browserSession.on('will-download', (_event, item) => {
     const downloadId = randomUUID();
@@ -97,8 +166,7 @@ function createBrowserTab(id, isPrivate = privateTabIds.has(String(id))) {
     privateTabIds.add(key);
     if (!privateSessions.has(browserSession)) {
       privateSessions.add(browserSession);
-      browserSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
-      browserSession.setPermissionCheckHandler(() => false);
+      attachPermissionHandlers(browserSession, activeProfileId, true);
       browserSession.on('will-download', (_event, item) => item.cancel());
     }
   } else {
@@ -246,6 +314,9 @@ ipcMain.handle('browser:site-data-clear', async event => {
       browserSession.clearCache(),
       browserSession.clearAuthCache()
     ]);
+    const permissions = readPermissionStore();
+    delete permissions[activeProfileId];
+    writePermissionStore(permissions);
     return true;
   } catch (error) {
     logDiagnostic('site-data-clear-failed', error instanceof Error ? error.message : String(error));
