@@ -298,7 +298,7 @@ abstract class IsolatedProfileActivity : Activity() {
                 Bundle().apply {
                     putInt("slot", slot)
                     putString("tabs", snapshotTabs.toString())
-                    putInt("activeTabId", activeTabId ?: -1)
+                    putInt("activeTabId", activeTabId?.let { tabs.keys.indexOf(it) + 1 } ?: -1)
                 })
         }
     }
