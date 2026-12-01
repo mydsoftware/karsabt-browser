@@ -16,6 +16,16 @@ const privateTabIds = new Set();
 let privateSessionPartition = null;
 let privateSessionCleanupPromise = null;
 let quittingAfterPrivateCleanup = false;
+function diagnosticsFile() { return path.join(app.getPath('userData'), 'logs', 'browser-errors.log'); }
+function logDiagnostic(eventName, detail = '') {
+  try {
+    const file = diagnosticsFile();
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    if (fs.existsSync(file) && fs.statSync(file).size > 512 * 1024) fs.writeFileSync(file, '');
+    const safeDetail = String(detail).replace(/https?:\\/\\/[^\\s]+/gi, '[url]').slice(0, 800);
+    fs.appendFileSync(file, `[${new Date().toISOString()}] ${String(eventName).slice(0, 80)} ${safeDetail}\\n`, { mode: 0o600 });
+  } catch { /* diagnostics must never interrupt browser operation */ }
+}
 function profilesFile() { return path.join(app.getPath('userData'), 'browser-profiles.json'); }
 function loadProfiles() {
   try {
@@ -108,6 +118,12 @@ function createBrowserTab(id, isPrivate = privateTabIds.has(String(id))) {
   const publishHistory = (_event, target) => {
     if (!isPrivate && win && !win.isDestroyed()) win.webContents.send('browser:history', { url: target, title: view.webContents.getTitle() || new URL(target).hostname, visitedAt: new Date().toISOString() });
   };
+  view.webContents.on('did-fail-load', (_event, errorCode, errorDescription, _validatedUrl, isMainFrame) => {
+    if (isMainFrame) logDiagnostic('tab-load-failed', `code=${errorCode} ${errorDescription}`);
+  });
+  view.webContents.on('render-process-gone', (_event, details) => {
+    logDiagnostic('tab-render-process-gone', `reason=${details.reason} exitCode=${details.exitCode}`);
+  });
   view.webContents.on('did-navigate', publishHistory);
   view.webContents.on('did-navigate-in-page', publishHistory);
   view.webContents.on('will-navigate', (event, target) => {
@@ -188,6 +204,13 @@ function createWindow() {
     const workspaceUi = path.join(__dirname, '../../shared-ui/dist/index.html');
     win.loadFile(fs.existsSync(packagedUi) ? packagedUi : workspaceUi);
   }
+  win.webContents.on('did-fail-load', (_event, errorCode, errorDescription, _validatedUrl, isMainFrame) => {
+    if (isMainFrame) logDiagnostic('dashboard-load-failed', `code=${errorCode} ${errorDescription}`);
+  });
+  win.webContents.on('render-process-gone', (_event, details) => {
+    logDiagnostic('dashboard-render-process-gone', `reason=${details.reason} exitCode=${details.exitCode}`);
+  });
+  win.webContents.on('unresponsive', () => logDiagnostic('dashboard-unresponsive'));
   win.on('resize', updateBrowserBounds);
   win.on('closed', () => {
     for (const [id] of browserTabs) closeBrowserTab(id);
@@ -258,6 +281,11 @@ ipcMain.handle('browser:show', (event, visible, id) => {
   if (!trustedUi(event)) return;
   if (visible && id !== undefined) activateBrowserTab(id);
   else if (!visible && activeTabId && browserTabs.has(activeTabId)) browserTabs.get(activeTabId).setVisible(false);
+});
+
+process.on('unhandledRejection', reason => {
+  const message = reason instanceof Error ? reason.message : String(reason);
+  try { logDiagnostic('unhandled-rejection', message); } catch { /* ignore logging failures */ }
 });
 
 app.whenReady().then(() => {
