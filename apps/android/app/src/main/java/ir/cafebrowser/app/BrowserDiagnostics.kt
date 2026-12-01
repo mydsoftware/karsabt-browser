@@ -14,11 +14,11 @@ object BrowserDiagnostics {
             val file = File(context.filesDir, FILE_NAME)
             if (file.exists() && file.length() > MAX_BYTES) file.writeText("")
             val safeDescription = description?.toString()
-                ?.replace(Regex("https?://\\\\S+"), "[url]")
+                ?.replace(Regex("https?://\\S+"), "[url]")
                 ?.take(300)
                 .orEmpty()
             val safeSource = source.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(40)
-            file.appendText("[${Instant.now()}] [$safeSource] [${code.take(80)}] $safeDescription\\n")
+            file.appendText("[${Instant.now()}] [$safeSource] [${code.take(80)}] $safeDescription\n")
         }
     }
 }
