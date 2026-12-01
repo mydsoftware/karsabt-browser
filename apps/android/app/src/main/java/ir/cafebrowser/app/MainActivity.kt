@@ -9,6 +9,8 @@ import android.os.Looper
 import android.webkit.CookieManager
 import org.json.JSONObject
 import android.os.Bundle
+import android.print.PrintAttributes
+import android.print.PrintManager
 import android.webkit.*
 import android.view.View
 import android.view.ViewGroup
@@ -90,6 +92,7 @@ class MainActivity : Activity() {
                     "reload: (id) => Promise.resolve(AndroidCafeBrowser.reload(String(id)))," +
                     "showBrowser: (v,id) => Promise.resolve(AndroidCafeBrowser.showBrowser(v,id === undefined ? '' : String(id)))," +
                     "openPrivateBrowser: () => Promise.resolve(AndroidCafeBrowser.openPrivateBrowser())," +
+                    "printPage: () => Promise.resolve(AndroidCafeBrowser.printPage())," +
                     "clearSiteData: () => Promise.resolve(AndroidCafeBrowser.clearSiteData())," +
                     "readDiagnostics: () => Promise.resolve(AndroidCafeBrowser.readDiagnostics())," +
                     "clearDiagnostics: () => Promise.resolve(AndroidCafeBrowser.clearDiagnostics())," +
@@ -248,6 +251,16 @@ class MainActivity : Activity() {
     }
 
     inner class CafeBridge {
+
+        @JavascriptInterface fun printPage(): Boolean {
+            runOnUiThread {
+                val view = activeTabId?.let { browserViews[it] } ?: return@runOnUiThread
+                val printManager = getSystemService(PRINT_SERVICE) as PrintManager
+                val adapter = view.createPrintDocumentAdapter("Karsabt Browser")
+                printManager.print("Karsabt-${System.currentTimeMillis()}", adapter, PrintAttributes.Builder().build())
+            }
+            return true
+        }
 
         @JavascriptInterface fun clearSiteData(): Boolean {
             runOnUiThread {
