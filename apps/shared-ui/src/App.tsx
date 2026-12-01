@@ -20,6 +20,8 @@ type DownloadEntry = { id: string; url: string; filename: string; state: 'progre
 declare global {
   interface Window {
     cafeBrowser?: {
+      readDiagnostics?: () => Promise<string>;
+      clearDiagnostics?: () => Promise<boolean>;
       listProfiles?: () => Promise<{ activeProfileId: string; profiles: BrowserProfile[] } | null>;
       createProfile?: (name: string) => Promise<BrowserProfile | null>;
       switchProfile?: (id: string) => Promise<{ activeProfileId: string; profiles: BrowserProfile[] } | null>;
@@ -141,6 +143,9 @@ export default function App() {
   const [profileTabsLoading, setProfileTabsLoading] = useState(false);
   const [activeProfileId, setActiveProfileId] = useState(localStorage.getItem('karsabt.activeProfile') || 'default');
   const [profileReady, setProfileReady] = useState(false);
+  const [diagnostics, setDiagnostics] = useState('');
+  const [diagnosticsLoading, setDiagnosticsLoading] = useState(false);
+  const [diagnosticsMessage, setDiagnosticsMessage] = useState('');
   const [tabs, setTabs] = useState<Tab[]>(readStoredTabs);
   const [active, setActive] = useState(() => {
     const saved = Number(localStorage.getItem(scopedStorageKey('karsabt.activeTab')));
@@ -320,6 +325,39 @@ export default function App() {
     localStorage.setItem('karsabt.activeProfile', result.activeProfileId);
     if (result.activeProfileId) window.location.reload();
   }
+
+  async function refreshDiagnostics() {
+    if (!window.cafeBrowser?.readDiagnostics) {
+      setDiagnosticsMessage('گزارش خطا در این محیط در دسترس نیست.');
+      setDiagnostics('');
+      return;
+    }
+    setDiagnosticsLoading(true);
+    setDiagnosticsMessage('');
+    try {
+      setDiagnostics(await window.cafeBrowser.readDiagnostics());
+    } catch {
+      setDiagnosticsMessage('خواندن گزارش خطا ناموفق بود.');
+    } finally {
+      setDiagnosticsLoading(false);
+    }
+  }
+
+  async function clearDiagnostics() {
+    if (!window.confirm('تمام گزارش‌های خطای ذخیره‌شده در این دستگاه پاک شوند؟')) return;
+    if (!window.cafeBrowser?.clearDiagnostics) return;
+    const cleared = await window.cafeBrowser.clearDiagnostics();
+    if (cleared) {
+      setDiagnostics('');
+      setDiagnosticsMessage('گزارش‌ها پاک شدند.');
+    } else {
+      setDiagnosticsMessage('پاک‌سازی گزارش‌ها ناموفق بود.');
+    }
+  }
+
+  useEffect(() => {
+    if (section === 'settings') void refreshDiagnostics();
+  }, [section]);
 
   const unreadCount = notices.filter(n => !n.read).length;
   const filteredHistory = history.filter(item => !historySearch || (item.title + ' ' + item.url).toLowerCase().includes(historySearch.toLowerCase()));
@@ -568,7 +606,19 @@ export default function App() {
           {showBookmarkForm && <div className="modal-backdrop" onClick={() => setShowBookmarkForm(false)}><form className="dialog" onSubmit={addBookmark} onClick={e => e.stopPropagation()}><div className="dialog-head"><b>{editingBookmark ? 'ویرایش سامانه' : 'افزودن سامانه'}</b><button type="button" onClick={() => setShowBookmarkForm(false)}><X/></button></div><label>نام سامانه<input autoFocus value={bookmarkTitle} onChange={e => setBookmarkTitle(e.target.value)} required/></label><label>نشانی اینترنتی<input value={bookmarkUrl} onChange={e => setBookmarkUrl(e.target.value)} required placeholder="https://example.ir"/></label><label>دسته‌بندی<select value={bookmarkGroup} onChange={e => setBookmarkGroup(e.target.value)}>{groups.map(g => <option value={g.id} key={g.id}>{g.title}</option>)}</select></label><button className="primary-btn">{editingBookmark ? 'ذخیره تغییرات' : 'ذخیره سامانه'}</button></form></div>}
           {showGroupForm && <div className="modal-backdrop" onClick={() => setShowGroupForm(false)}><form className="dialog" onSubmit={addGroup} onClick={e => e.stopPropagation()}><div className="dialog-head"><b>ایجاد دسته‌بندی</b><button type="button" onClick={() => setShowGroupForm(false)}><X/></button></div><label>عنوان دسته<input autoFocus value={groupTitle} onChange={e => setGroupTitle(e.target.value)} required placeholder="مثلاً خدمات بانکی"/></label><button className="primary-btn">ایجاد دسته</button></form></div>}
         </div>}
-        {section !== 'home' && section !== 'browser' && section !== 'notices' && section !== 'bookmarks' && section !== 'services' && section !== 'history' && section !== 'downloads' && section !== 'profile-tabs' && <div className="module-placeholder"><div className="module-icon"><Sparkles/></div><h2>{sectionTitles[section] || (section === 'downloads' ? 'مدیریت دانلودها' : section === 'tools' ? 'ابزارهای کافی‌نت' : 'بخش جدید')}</h2><p>این بخش در نقشه توسعه قرار دارد و هنوز به ماژول عملیاتی متصل نشده است.</p><span className="status-pill">در حال توسعه</span></div>}
+        {section !== 'home' && section !== 'browser' && section !== 'notices' && section !== 'bookmarks' && section !== 'services' && section !== 'history' && section !== 'downloads' && section !== 'profile-tabs' && section !== 'settings' && <div className="module-placeholder"><div className="module-icon"><Sparkles/></div><h2>{sectionTitles[section] || (section === 'downloads' ? 'مدیریت دانلودها' : section === 'tools' ? 'ابزارهای کافی‌نت' : 'بخش جدید')}</h2><p>این بخش در نقشه توسعه قرار دارد و هنوز به ماژول عملیاتی متصل نشده است.</p><span className="status-pill">در حال توسعه</span></div>}
+        {section === 'settings' && <div className="module-view">
+          <div className="page-heading"><div><span className="eyebrow-dark">وضعیت و نگهداری</span><h1>تنظیمات و عیب‌یابی</h1><p>گزارش‌های فنی محلی برای بررسی خطاهای مرورگر؛ نشانی کامل صفحات در گزارش‌ها حذف یا محدود می‌شود.</p></div><div className="heading-actions"><button className="outline-btn" onClick={() => void refreshDiagnostics()} disabled={diagnosticsLoading}><RotateCw size={16}/> تازه‌سازی گزارش</button><button className="outline-btn" onClick={() => void clearDiagnostics()}><Trash2 size={16}/> پاک‌سازی گزارش‌ها</button></div></div>
+          <section className="manage-group">
+            <div className="manage-group-head"><div className="group-icon"><ShieldCheck size={18}/></div><b>گزارش خطاهای مرورگر</b><span>{diagnosticsLoading ? 'در حال خواندن…' : diagnostics ? diagnostics.split('\n').length + ' رویداد' : 'بدون گزارش'}</span></div>
+            {diagnosticsMessage && <p style={{padding:'8px 14px'}}>{diagnosticsMessage}</p>}
+            <pre dir="ltr" style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',maxHeight:420,overflowY:'auto',margin:0,padding:14,fontSize:12,background:'var(--surface-muted, #f4f6f8)',borderRadius:8}}>{diagnostics || (diagnosticsLoading ? 'در حال دریافت گزارش‌ها…' : 'گزارشی ثبت نشده است.')}</pre>
+          </section>
+          <section className="manage-group">
+            <div className="manage-group-head"><div className="group-icon"><ShieldCheck size={18}/></div><b>وضعیت قابلیت‌ها</b></div>
+            <div className="manage-bookmarks"><div className="manage-bookmark"><b>ذخیره تب‌های عادی</b><small>نشانی تب‌ها و تب فعال روی همین پروفایل ذخیره می‌شوند.</small></div><div className="manage-bookmark"><b>حالت ناشناس</b><small>تب‌های ناشناس در بازیابی نشست عادی وارد نمی‌شوند.</small></div><div className="manage-bookmark"><b>گزارش خطا</b><small>گزارش‌ها در حافظه محلی برنامه نگهداری می‌شوند و از این صفحه قابل پاک‌سازی هستند.</small></div></div>
+          </section>
+        </div>}
         {section === 'downloads' && <div className="module-view">
           <div className="page-heading"><div><span className="eyebrow-dark">مدیریت فایل‌ها</span><h1>دانلودها</h1><p>سوابق دانلود روی همین دستگاه ذخیره می‌شوند و پس از اجرای مجدد باقی می‌مانند</p></div><button className="outline-btn" onClick={() => setDownloads([])}><Trash2 size={16}/> پاک‌سازی فهرست</button></div>
           <div className="download-list">{downloads.length ? downloads.map(item => <article className="download-item" key={item.id}><div className="download-icon"><Download size={19}/></div><div className="download-copy"><b>{item.filename}</b><small dir="ltr">{item.url}</small><div className="download-progress"><span style={{ width: item.totalBytes > 0 ? Math.min(100, item.receivedBytes / item.totalBytes * 100) + '%' : item.state === 'completed' ? '100%' : '0%' }}/></div><small>{item.state === 'completed' ? 'تکمیل شد' : item.state === 'interrupted' ? 'متوقف شد' : item.state === 'cancelled' ? 'لغو شد' : 'در حال دریافت'} · {item.totalBytes > 0 ? Math.round(item.receivedBytes / item.totalBytes * 100) + '%' : 'در حال دریافت اطلاعات حجم'}</small></div>{item.state === 'completed' && item.savePath && <button className="text-btn" onClick={() => void window.cafeBrowser?.openDownload?.(item.id, item.savePath)}>بازکردن فایل</button>}{item.state === 'progressing' && <button className="icon-btn danger" title="لغو دانلود" onClick={() => void window.cafeBrowser?.cancelDownload?.(item.id)}><X size={15}/></button>}</article>) : <div className="empty-state large"><Download size={28}/><b>هنوز فایلی دانلود نشده است</b><p>دانلود فایل از صفحات وب در این بخش نمایش داده می‌شود.</p></div>}</div>
