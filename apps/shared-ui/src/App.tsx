@@ -395,6 +395,31 @@ export default function App() {
     setOrderService(''); setOrderAmount(''); setOrderCustomerId(''); setOrderStatus('new'); setShowOrderForm(false);
   }
 
+  function exportOrdersCsv() {
+    const safe = (value: string | number) => {
+      let text = String(value);
+      if (/^[=+@-]/.test(text)) text = "'" + text;
+      return '"' + text.replace(/"/g, '""') + '"';
+    };
+    const statusLabels = { new: 'جدید', 'in-progress': 'در حال انجام', done: 'تکمیل‌شده', cancelled: 'لغوشده' };
+    const rows = [
+      ['مشتری', 'شماره تماس', 'خدمت', 'مبلغ تومان', 'وضعیت', 'تاریخ ثبت'],
+      ...orders.map(order => {
+        const customer = customers.find(item => item.id === order.customerId);
+        return [customer?.name || 'مشتری حذف‌شده', customer?.phone || '', order.service, order.amount, statusLabels[order.status], new Date(order.createdAt).toLocaleString('fa-IR')];
+      })
+    ];
+    const csv = '\uFEFF' + rows.map(row => row.map(value => safe(value)).join(',')).join('\r\n');
+    const href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = href; link.download = 'karsabt-orders.csv'; link.click();
+    URL.revokeObjectURL(href);
+  }
+
+  function removeOrder(id: string) {
+    if (window.confirm('این سفارش حذف شود؟')) setOrders(old => old.filter(order => order.id !== id));
+  }
+
   function updateOrderStatus(id: string, status: ServiceOrder['status']) {
     setOrders(old => old.map(order => order.id === id ? { ...order, status } : order));
   }
@@ -782,13 +807,13 @@ export default function App() {
           {showCustomerForm && <div className="modal-backdrop" onClick={() => setShowCustomerForm(false)}><form className="dialog" onSubmit={addCustomer} onClick={e => e.stopPropagation()}><div className="dialog-head"><b>ثبت مشتری جدید</b><button type="button" onClick={() => setShowCustomerForm(false)}><X/></button></div><label>نام و نام خانوادگی<input autoFocus value={customerName} onChange={e => setCustomerName(e.target.value)} required maxLength={100}/></label><label>شماره تماس<input value={customerPhone} onChange={e => setCustomerPhone(e.target.value)} required inputMode="tel" maxLength={30}/></label><label>یادداشت<textarea value={customerNotes} onChange={e => setCustomerNotes(e.target.value)} maxLength={1000}/></label><button className="primary-btn">ذخیره مشتری</button></form></div>}
         </div>}
         {section === 'orders' && <div className="module-view">
-          <div className="page-heading"><div><span className="eyebrow-dark">پیگیری خدمات</span><h1>سفارش‌ها</h1><p>سفارش‌های مشتریان، مبلغ و وضعیت انجام خدمت را ثبت و پیگیری کنید.</p></div><button className="primary-btn" onClick={() => { if (!customers.length) { window.alert('ابتدا یک مشتری ثبت کنید.'); return; } setShowOrderForm(true); }}><Plus size={16}/> سفارش جدید</button></div>
+          <div className="page-heading"><div><span className="eyebrow-dark">پیگیری خدمات</span><h1>سفارش‌ها</h1><p>سفارش‌های مشتریان، مبلغ و وضعیت انجام خدمت را ثبت و پیگیری کنید.</p></div><div className="heading-actions"><button className="outline-btn" onClick={exportOrdersCsv}>خروجی CSV</button><button className="primary-btn" onClick={() => { if (!customers.length) { window.alert('ابتدا یک مشتری ثبت کنید.'); return; } setShowOrderForm(true); }}><Plus size={16}/> سفارش جدید</button></div></div>
           <div className="manage-search"><Search/><input value={orderSearch} onChange={e => setOrderSearch(e.target.value)} placeholder="جستجوی خدمت یا نام مشتری..."/><span>{orders.length} سفارش</span></div>
           <div className="manage-groups">
             {filteredOrders.length ? filteredOrders.map(order => {
               const customer = customers.find(item => item.id === order.customerId);
               const statusLabels = { new: 'جدید', 'in-progress': 'در حال انجام', done: 'تکمیل‌شده', cancelled: 'لغوشده' };
-              return <section className="manage-group" key={order.id}><div className="manage-group-head"><div className="group-icon"><BriefcaseBusiness size={18}/></div><b>{order.service}</b><span>{statusLabels[order.status]}</span></div><div className="manage-bookmarks"><div className="manage-bookmark"><div><b>{customer?.name || 'مشتری حذف‌شده'}</b><small>{customer?.phone || ''}</small><small>{new Date(order.createdAt).toLocaleString('fa-IR')}</small></div><b>{order.amount.toLocaleString('fa-IR')} تومان</b><select aria-label="وضعیت سفارش" value={order.status} onChange={e => updateOrderStatus(order.id, e.target.value as ServiceOrder['status'])}><option value="new">جدید</option><option value="in-progress">در حال انجام</option><option value="done">تکمیل‌شده</option><option value="cancelled">لغوشده</option></select></div></div></section>;
+              return <section className="manage-group" key={order.id}><div className="manage-group-head"><div className="group-icon"><BriefcaseBusiness size={18}/></div><b>{order.service}</b><span>{statusLabels[order.status]}</span></div><div className="manage-bookmarks"><div className="manage-bookmark"><div><b>{customer?.name || 'مشتری حذف‌شده'}</b><small>{customer?.phone || ''}</small><small>{new Date(order.createdAt).toLocaleString('fa-IR')}</small></div><b>{order.amount.toLocaleString('fa-IR')} تومان</b><select aria-label="وضعیت سفارش" value={order.status} onChange={e => updateOrderStatus(order.id, e.target.value as ServiceOrder['status'])}><option value="new">جدید</option><option value="in-progress">در حال انجام</option><option value="done">تکمیل‌شده</option><option value="cancelled">لغوشده</option></select><button className="icon-btn danger" title="حذف سفارش" onClick={() => removeOrder(order.id)}><Trash2 size={15}/></button></div></div></section>;
             }) : <div className="empty-state large"><BriefcaseBusiness size={28}/><b>سفارشی ثبت نشده است</b><p>برای ثبت سفارش، ابتدا مشتری را اضافه کنید.</p></div>}
           </div>
           {showOrderForm && <div className="modal-backdrop" onClick={() => setShowOrderForm(false)}><form className="dialog" onSubmit={addOrder} onClick={e => e.stopPropagation()}><div className="dialog-head"><b>ثبت سفارش جدید</b><button type="button" onClick={() => setShowOrderForm(false)}><X/></button></div><label>مشتری<select value={orderCustomerId} onChange={e => setOrderCustomerId(e.target.value)} required><option value="">انتخاب مشتری</option>{customers.map(customer => <option key={customer.id} value={customer.id}>{customer.name} — {customer.phone}</option>)}</select></label><label>عنوان خدمت<input autoFocus value={orderService} onChange={e => setOrderService(e.target.value)} required maxLength={120} placeholder="مثلاً ثبت‌نام آزمون"/></label><label>مبلغ (تومان)<input type="number" min="0" step="1" value={orderAmount} onChange={e => setOrderAmount(e.target.value)} required/></label><label>وضعیت<select value={orderStatus} onChange={e => setOrderStatus(e.target.value as ServiceOrder['status'])}><option value="new">جدید</option><option value="in-progress">در حال انجام</option><option value="done">تکمیل‌شده</option><option value="cancelled">لغوشده</option></select></label><button className="primary-btn">ثبت سفارش</button></form></div>}
