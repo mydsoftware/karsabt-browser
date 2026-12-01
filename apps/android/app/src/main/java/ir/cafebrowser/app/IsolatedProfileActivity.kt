@@ -261,7 +261,7 @@ abstract class IsolatedProfileActivity : Activity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putStringArrayList(STATE_URLS, ArrayList(tabs.values.map { it.url }))
-        outState.putInt(STATE_ACTIVE, tabs.keys.indexOf(activeTabId))
+        outState.putInt(STATE_ACTIVE, activeTabId?.let { tabs.keys.indexOf(it) } ?: 0)
         super.onSaveInstanceState(outState)
     }
 
