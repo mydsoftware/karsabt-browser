@@ -693,7 +693,7 @@ export default function App() {
         <button type="submit"><Search size={18}/></button>
       </form>
       <button className="icon-btn" title="دانلودها" onClick={() => nav('downloads')}><Download/></button>
-      <button className="icon-btn" title="چاپ" onClick={() => { if (window.cafeBrowser?.printPage) void window.cafeBrowser.printPage(); else window.print(); }}><Printer/></button>
+      <button className="icon-btn" title="چاپ صفحه وب یا میزکار" onClick={() => { if (window.cafeBrowser?.printPage) void window.cafeBrowser.printPage().then(done => { if (!done) window.print(); }); else window.print(); }}><Printer/></button>
     </div>
     <div className="layout">
       <aside className="sidebar">
