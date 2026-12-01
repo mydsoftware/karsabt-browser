@@ -247,12 +247,14 @@ export default function App() {
         if (result) {
           setProfiles(result.profiles);
           const storedProfileId = localStorage.getItem('karsabt.activeProfile') || 'default';
-          if (storedProfileId !== result.activeProfileId) {
+          if (result.activeProfileId && storedProfileId !== result.activeProfileId) {
             localStorage.setItem('karsabt.activeProfile', result.activeProfileId);
             window.location.reload();
             return;
           }
-          setActiveProfileId(result.activeProfileId);
+          const resolvedProfileId = result.activeProfileId || 'default';
+          localStorage.setItem('karsabt.activeProfile', resolvedProfileId);
+          setActiveProfileId(resolvedProfileId);
         }
       } catch (error) {
         console.error('Karsabt profile initialization failed', error);
