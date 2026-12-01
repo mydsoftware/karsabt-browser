@@ -125,6 +125,12 @@ class MainActivity : Activity() {
         browserViews[id]?.let { return it }
         val view = createWebView()
         view.webChromeClient = object : WebChromeClient() {
+            override fun onPermissionRequest(request: android.webkit.PermissionRequest?) {
+                request?.deny()
+            }
+            override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: android.webkit.GeolocationPermissions.Callback?) {
+                callback?.invoke(origin, false, false)
+            }
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 if (activeTabId == id) {
                     progress.progress = newProgress
