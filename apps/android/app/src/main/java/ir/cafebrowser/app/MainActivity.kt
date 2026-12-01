@@ -16,11 +16,13 @@ import android.widget.FrameLayout
 import android.widget.ProgressBar
 import android.graphics.Color
 import android.net.Uri
+import androidx.webkit.WebViewAssetLoader
 
 class MainActivity : Activity() {
     private lateinit var root: FrameLayout
     private lateinit var uiView: WebView
     private lateinit var progress: ProgressBar
+    private lateinit var assetLoader: WebViewAssetLoader
     private val browserViews = linkedMapOf<String, WebView>()
     private var activeTabId: String? = null
     private val downloadManager by lazy { getSystemService(DOWNLOAD_SERVICE) as DownloadManager }
@@ -56,11 +58,20 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         root = FrameLayout(this)
+        assetLoader = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
         uiView = createWebView()
-        uiView.settings.allowFileAccess = true
+        uiView.settings.allowFileAccess = false
         uiView.settings.allowUniversalAccessFromFileURLs = false
         uiView.addJavascriptInterface(CafeBridge(), "AndroidCafeBrowser")
         uiView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                val requestUrl = request?.url ?: return null
+                return assetLoader.shouldInterceptRequest(requestUrl)
+                    ?: super.shouldInterceptRequest(view, request)
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 uiView.evaluateJavascript(
                     "window.cafeBrowser = {" +
@@ -88,7 +99,7 @@ class MainActivity : Activity() {
         progress.max = 100
         root.addView(progress, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 5))
         setContentView(root)
-        uiView.loadUrl("file:///android_asset/web/index.html")
+        uiView.loadUrl("https://appassets.androidplatform.net/assets/web/index.html")
     }
 
     @SuppressLint("SetJavaScriptEnabled")
