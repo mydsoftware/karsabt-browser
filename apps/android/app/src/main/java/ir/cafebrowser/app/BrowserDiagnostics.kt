@@ -9,6 +9,23 @@ object BrowserDiagnostics {
     private const val MAX_BYTES = 256 * 1024
 
     @Synchronized
+    fun read(context: Context): String {
+        return runCatching {
+            val file = File(context.filesDir, FILE_NAME)
+            if (!file.exists()) "" else file.readLines().takeLast(200).joinToString("\n")
+        }.getOrDefault("")
+    }
+
+    @Synchronized
+    fun clear(context: Context): Boolean {
+        return runCatching {
+            val file = File(context.filesDir, FILE_NAME)
+            if (file.exists()) file.writeText("")
+            true
+        }.getOrDefault(false)
+    }
+
+    @Synchronized
     fun record(context: Context, source: String, code: String, description: CharSequence? = null) {
         runCatching {
             val file = File(context.filesDir, FILE_NAME)
