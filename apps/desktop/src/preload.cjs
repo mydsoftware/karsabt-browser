@@ -2,6 +2,10 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('cafeBrowser', Object.freeze({
   printPage: () => ipcRenderer.invoke('browser:print-page'),
+  getUpdateState: () => ipcRenderer.invoke('browser:update-state'),
+  checkForUpdates: () => ipcRenderer.invoke('browser:update-check'),
+  downloadUpdate: () => ipcRenderer.invoke('browser:update-download'),
+  installUpdate: () => ipcRenderer.invoke('browser:update-install'),
   clearSiteData: () => ipcRenderer.invoke('browser:site-data-clear'),
   readDiagnostics: () => ipcRenderer.invoke('browser:diagnostics-read'),
   clearDiagnostics: () => ipcRenderer.invoke('browser:diagnostics-clear'),
@@ -27,3 +31,5 @@ ipcRenderer.on('browser:history', (_event, item) => {
 ipcRenderer.on('browser:download', (_event, item) => {
   window.dispatchEvent(new CustomEvent('karsabt-download', { detail: item }));
 });
+
+ipcRenderer.on('browser:update-state', (_event, state) => { window.dispatchEvent(new CustomEvent('karsabt-update-state', { detail: state })); });
