@@ -1,4 +1,4 @@
-const { app, BrowserWindow, WebContentsView, ipcMain, session, shell } = require('electron');
+const { app, BrowserWindow, WebContentsView, ipcMain, session, shell, dialog } = require('electron');
 const { randomUUID } = require('node:crypto');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -218,6 +218,25 @@ function createWindow() {
   });
 }
 
+ipcMain.handle('browser:print-page', async event => {
+  if (!trustedUi(event) || !activeTabId) return false;
+  const view = browserTabs.get(activeTabId);
+  if (!view || view.webContents.isDestroyed()) return false;
+  try {
+    const result = await dialog.showSaveDialog(win, {
+      title: 'ذخیره صفحه به صورت PDF',
+      defaultPath: 'karsabt-page.pdf',
+      filters: [{ name: 'PDF', extensions: ['pdf'] }]
+    });
+    if (result.canceled || !result.filePath) return false;
+    const pdf = await view.webContents.printToPDF({ printBackground: true, preferCSSPageSize: true });
+    await fs.promises.writeFile(result.filePath, pdf);
+    return true;
+  } catch (error) {
+    logDiagnostic('print-to-pdf-failed', error instanceof Error ? error.message : String(error));
+    return false;
+  }
+});
 ipcMain.handle('browser:site-data-clear', async event => {
   if (!trustedUi(event)) return false;
   try {
