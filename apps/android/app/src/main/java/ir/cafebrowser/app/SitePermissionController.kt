@@ -77,7 +77,7 @@ class SitePermissionController(private val activity: Activity) {
     private fun continueGeoPermission() {
         val pending = pendingGeo ?: return
         val required = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-        if (required.any { ContextCompat.checkSelfPermission(activity, it) == PackageManager.PERMISSION_GRANTED }) {
+        if (required.any { activity.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) {
             pendingGeo = null
             runCatching { pending.second.invoke(pending.first, true, false) }
         } else activity.requestPermissions(required, GEO_PERMISSION_REQUEST)
@@ -88,7 +88,7 @@ class SitePermissionController(private val activity: Activity) {
             WEB_PERMISSION_REQUEST -> {
                 val pending = pendingWeb ?: return true
                 val granted = grantResults.isNotEmpty() && pending.permissions.all {
-                    ContextCompat.checkSelfPermission(activity, it) == PackageManager.PERMISSION_GRANTED
+                    activity.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
                 }
                 pendingWeb = null
                 if (granted) runCatching { pending.request.grant(pending.resources) }
