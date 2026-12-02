@@ -147,11 +147,6 @@ class MainActivity : Activity() {
         if (!sitePermissions.onRequestPermissionsResult(requestCode, grantResults)) super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
 
-    override fun onDestroy() {
-        sitePermissions.cancelPending()
-        super.onDestroy()
-    }
-
     private fun createBrowserTab(id: String): WebView {
         browserViews[id]?.let { return it }
         val view = createWebView()
@@ -437,6 +432,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        sitePermissions.cancelPending()
         if (::uiView.isInitialized) { uiView.stopLoading(); uiView.destroy() }
         browserViews.values.forEach { it.stopLoading(); it.destroy() }
         browserViews.clear()
