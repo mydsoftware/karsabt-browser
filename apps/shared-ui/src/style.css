@@ -88,3 +88,14 @@
 .app-shell[data-theme="dark"] .side-separator{color:#718b9b}
 .app-shell[data-theme="dark"] .manage-group-head,.app-shell[data-theme="dark"] .manage-bookmark{border-color:#2a3d4c}
 .app-shell[data-theme="dark"] .notice-item{border-color:#2a3d4c}
+
+
+/* انتخاب‌گر پس‌زمینه میزکار */
+.dashboard-background-picker{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:0 0 16px;padding:10px 13px;border:1px solid var(--border,#e5e9ef);border-radius:13px;background:var(--surface,#fff)}
+.dashboard-background-picker>span{font-size:12px;font-weight:700;color:var(--text-muted,#718096);margin-left:4px}
+.background-swatch{width:34px;height:26px;min-width:34px;padding:0;border:2px solid transparent;border-radius:8px;cursor:pointer;display:grid;place-items:center;box-shadow:0 1px 3px #0002;transition:transform .15s,border-color .15s}
+.background-swatch:hover{transform:translateY(-2px)}
+.background-swatch.selected{border-color:var(--accent,#16a6a0);outline:2px solid color-mix(in srgb,var(--accent,#16a6a0) 24%,transparent);outline-offset:1px}
+.background-swatch span{font-size:13px;font-weight:800;color:#fff;text-shadow:0 1px 3px #000}
+.app-shell[data-theme="dark"] .dashboard-background-picker{background:#172735;border-color:#2a3d4c}
+.app-shell[data-theme="dark"] .dashboard-background-picker>span{color:#a7bac7}
