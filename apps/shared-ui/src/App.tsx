@@ -145,6 +145,17 @@ function readStoredNotices(): Notice[] {
 }
 
 export default function App() {
+  const [widgetVisibility, setWidgetVisibility] = useState<Record<string, boolean>>(() => {
+    try { const saved = localStorage.getItem(scopedStorageKey('karsabt.dashboardWidgets')); return saved ? { notes: true, tasks: true, calendar: true, ...JSON.parse(saved) } : { notes: true, tasks: true, calendar: true }; }
+    catch { return { notes: true, tasks: true, calendar: true }; }
+  });
+  const [showWidgetPicker, setShowWidgetPicker] = useState(false);
+  const [dashboardNote, setDashboardNote] = useState(() => localStorage.getItem(scopedStorageKey('karsabt.dashboardNote')) || '');
+  const [dailyTasks, setDailyTasks] = useState<Array<{id:string;text:string;done:boolean}>>(() => {
+    try { const saved = localStorage.getItem(scopedStorageKey('karsabt.dashboardTasks')); const parsed = saved ? JSON.parse(saved) : []; return Array.isArray(parsed) ? parsed : []; }
+    catch { return []; }
+  });
+  const [taskDraft, setTaskDraft] = useState('');
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
@@ -208,6 +219,9 @@ export default function App() {
   const [orderStatus, setOrderStatus] = useState<ServiceOrder['status']>('new');
   const [orderSearch, setOrderSearch] = useState('');
 
+  useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.dashboardWidgets'), JSON.stringify(widgetVisibility)); }, [widgetVisibility]);
+  useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.dashboardNote'), dashboardNote); }, [dashboardNote]);
+  useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.dashboardTasks'), JSON.stringify(dailyTasks)); }, [dailyTasks]);
   useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.bookmarkGroups'), JSON.stringify(groups)); }, [groups]);
   useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.notices'), JSON.stringify(notices)); }, [notices]);
   useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.customers'), JSON.stringify(customers)); }, [customers]);
@@ -854,6 +868,15 @@ export default function App() {
             {query && <button type="button" className="clear-search" onClick={() => setQuery('')}><X size={16}/></button>}
             <button type="submit">جستجوی وب</button>
           </form>
+          <section className="dashboard-widgets" aria-label="ابزارک‌های صفحه اصلی">
+            <div className="widgets-toolbar"><div><b>ابزارک‌های من</b><small>یادداشت‌ها و کارهای روزانه، ذخیره‌شده در همین پروفایل</small></div><button className="outline-btn" type="button" onClick={() => setShowWidgetPicker(value => !value)}><SlidersHorizontal size={14}/> مدیریت ابزارک‌ها</button></div>
+            {showWidgetPicker && <div className="widget-picker"><span>نمایش ابزارک‌ها:</span>{([{id:'notes',label:'یادداشت سریع'},{id:'tasks',label:'کارهای امروز'},{id:'calendar',label:'تقویم روزانه'}] as const).map(item => <label key={item.id}><input type="checkbox" checked={Boolean(widgetVisibility[item.id])} onChange={event => setWidgetVisibility(old => ({...old,[item.id]:event.target.checked}))}/>{item.label}</label>)}</div>}
+            <div className="widget-grid">
+              {widgetVisibility.calendar && <article className="dashboard-widget calendar-widget"><div className="widget-title"><CalendarDays size={17}/><b>امروز</b></div><strong>{new Intl.DateTimeFormat('fa-IR',{day:'numeric'}).format(now)}</strong><span>{new Intl.DateTimeFormat('fa-IR',{weekday:'long',month:'long',year:'numeric'}).format(now)}</span><small>{new Intl.DateTimeFormat('en-US',{dateStyle:'full'}).format(now)}</small></article>}
+              {widgetVisibility.notes && <article className="dashboard-widget"><div className="widget-title"><FileText size={17}/><b>یادداشت سریع</b></div><textarea aria-label="یادداشت سریع" value={dashboardNote} onChange={event => setDashboardNote(event.target.value)} placeholder="یادداشت یا نکته‌ای برای خودتان بنویسید..." /></article>}
+              {widgetVisibility.tasks && <article className="dashboard-widget"><div className="widget-title"><Check size={17}/><b>کارهای امروز</b><span>{dailyTasks.filter(task => !task.done).length} باقی‌مانده</span></div><form className="widget-task-form" onSubmit={event => {event.preventDefault();const text=taskDraft.trim();if(!text)return;setDailyTasks(old=>[{id:crypto.randomUUID(),text,done:false},...old].slice(0,30));setTaskDraft('');}}><input value={taskDraft} onChange={event => setTaskDraft(event.target.value)} placeholder="افزودن کار جدید..."/><button type="submit" aria-label="افزودن کار"><Plus size={16}/></button></form><div className="widget-task-list">{dailyTasks.map(task=><label key={task.id}><input type="checkbox" checked={task.done} onChange={event=>setDailyTasks(old=>old.map(item=>item.id===task.id?{...item,done:event.target.checked}:item))}/><span className={task.done?'done':''}>{task.text}</span><button type="button" aria-label="حذف کار" onClick={()=>setDailyTasks(old=>old.filter(item=>item.id!==task.id))}><X size={13}/></button></label>)}</div></article>}
+            </div>
+          </section>
           <div className="dashboard-columns">
             <section className="main-column">
               <div className="section-heading"><div><h2>دسترسی سریع به خدمات</h2><p>سامانه‌های منتخب و دسته‌بندی‌شده</p></div><button className="text-btn" onClick={() => nav('bookmarks')}>مدیریت بوکمارک‌ها <ArrowLeft size={14}/></button></div>
