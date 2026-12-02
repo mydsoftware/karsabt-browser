@@ -4,7 +4,7 @@ import {
   FileText, Users, Settings, ShieldCheck, Sparkles, Download, Printer, Clock3,
   Bell, Bookmark, CalendarDays, GraduationCap, Landmark, Car, Stethoscope, EyeOff,
   Building2, ExternalLink, Pencil, Trash2, Check, X, ChevronDown, ChevronUp,
-  Wifi, CircleAlert, Pin, FolderPlus, SlidersHorizontal
+  Wifi, CircleAlert, Pin, FolderPlus, SlidersHorizontal, Moon, Sun
 } from 'lucide-react';
 
 type Tab = { id: number; title: string; url: string; isPrivate?: boolean };
@@ -157,6 +157,8 @@ export default function App() {
   });
   const [taskDraft, setTaskDraft] = useState('');
   const [now, setNow] = useState(() => new Date());
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => localStorage.getItem(scopedStorageKey('karsabt.theme')) === 'dark' ? 'dark' : 'light');
+  useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.theme'), theme); }, [theme]);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
     return () => window.clearInterval(timer);
@@ -812,10 +814,10 @@ export default function App() {
     setSection(key);
   };
 
-  return <div className="app-shell" dir="rtl">
+  <div className="app-shell" data-theme={theme} dir="rtl">
     <header className="topbar">
       <div className="brand"><div className="brand-mark">ک</div><div><b>Karsabt Browser</b><small>مرورگر تخصصی کافی‌نت</small></div></div>
-      <div className="profile-controls">{profiles.length > 0 && <select aria-label="پروفایل فعال" value={activeProfileId} onChange={e => void changeProfile(e.target.value)}>{profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select>}{profiles.length > 0 && window.cafeBrowser?.deleteProfile && <button className="profile-add" onClick={() => void removeProfile()} title="حذف پروفایل فعال"><Trash2 size={14}/></button>}<button className="profile-add" onClick={() => { nav('profile-tabs'); void refreshProfileTabs(); }} title="مدیریت تب‌های پروفایل"><Grid2X2 size={14}/></button><button className="profile-add" onClick={() => void changeProfile(activeProfileId)} title="بازکردن پروفایل فعال"><ExternalLink size={14}/></button><button className="profile-add" onClick={() => void addProfile()} title="پروفایل جدید"><Plus size={14}/></button></div>
+      <button className="profile-add theme-toggle" type="button" onClick={() => setTheme(value => value === 'dark' ? 'light' : 'dark')} title={theme === 'dark' ? 'فعال‌کردن حالت روشن' : 'فعال‌کردن حالت تاریک'} aria-label={theme === 'dark' ? 'حالت روشن' : 'حالت تاریک'}>{theme === 'dark' ? <Sun size={15}/> : <Moon size={15}/>}</button><div className="profile-controls">{profiles.length > 0 && <select aria-label="پروفایل فعال" value={activeProfileId} onChange={e => void changeProfile(e.target.value)}>{profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select>}{profiles.length > 0 && window.cafeBrowser?.deleteProfile && <button className="profile-add" onClick={() => void removeProfile()} title="حذف پروفایل فعال"><Trash2 size={14}/></button>}<button className="profile-add" onClick={() => { nav('profile-tabs'); void refreshProfileTabs(); }} title="مدیریت تب‌های پروفایل"><Grid2X2 size={14}/></button><button className="profile-add" onClick={() => void changeProfile(activeProfileId)} title="بازکردن پروفایل فعال"><ExternalLink size={14}/></button><button className="profile-add" onClick={() => void addProfile()} title="پروفایل جدید"><Plus size={14}/></button></div>
       <div className="tabs">
         {tabs.map(t => <button key={t.id} className={`tab ${active === t.id ? 'selected' : ''}`} onClick={() => {
           setActive(t.id); setUrl(t.url); void window.cafeBrowser?.activateTab(t.id); if (t.url) void navigate(t.url, t.id); else { void window.cafeBrowser?.showBrowser(false, t.id); setSection('home'); }
