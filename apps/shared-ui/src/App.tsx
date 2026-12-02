@@ -158,6 +158,8 @@ export default function App() {
   const [taskDraft, setTaskDraft] = useState('');
   const [now, setNow] = useState(() => new Date());
   const [theme, setTheme] = useState<'light' | 'dark'>(() => localStorage.getItem(scopedStorageKey('karsabt.theme')) === 'dark' ? 'dark' : 'light');
+  const [dashboardBackground, setDashboardBackground] = useState(() => localStorage.getItem(scopedStorageKey('karsabt.dashboardBackground')) || 'ocean');
+  useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.dashboardBackground'), dashboardBackground); }, [dashboardBackground]);
   useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.theme'), theme); }, [theme]);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
@@ -860,10 +862,26 @@ export default function App() {
       </aside>
       <main className="content">
         {section === 'home' && <div className="home-view">
-          <div className="welcome">
+          <div className="welcome" style={{ background: ({
+            ocean: 'linear-gradient(112deg, #123b59, #087e83)',
+            sunset: 'linear-gradient(112deg, #713f67, #d97757)',
+            forest: 'linear-gradient(112deg, #174b42, #548b63)',
+            midnight: 'linear-gradient(112deg, #20264d, #454b78)',
+            graphite: 'linear-gradient(112deg, #343d49, #65717e)'
+          } as Record<string, string>)[dashboardBackground] || 'linear-gradient(112deg, #123b59, #087e83)' }}>
             <div><span className="eyebrow">میز کار مدیر کافی‌نت</span><h1>همه خدمات، یک‌جا در دسترس شماست</h1><p>سامانه‌های ثبت‌نام، نوبت‌دهی و خدمات اینترنتی را سریع‌تر پیدا کنید.</p></div>
             <div className="welcome-clock" aria-label="ساعت و تاریخ امروز"><span>ساعت محلی</span><strong>{new Intl.DateTimeFormat('fa-IR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(now)}</strong><small>{new Intl.DateTimeFormat('fa-IR', { dateStyle: 'full' }).format(now)}</small></div>
             <div className="welcome-meta"><div className="online-chip"><i/>مرورگر آماده استفاده</div></div>
+          </div>
+          <div className="dashboard-background-picker" role="group" aria-label="انتخاب پس‌زمینه صفحه اصلی">
+            <span>پس‌زمینه میزکار</span>
+            {([
+              {id:'ocean',label:'اقیانوس',color:'linear-gradient(112deg,#123b59,#087e83)'},
+              {id:'sunset',label:'غروب',color:'linear-gradient(112deg,#713f67,#d97757)'},
+              {id:'forest',label:'جنگل',color:'linear-gradient(112deg,#174b42,#548b63)'},
+              {id:'midnight',label:'نیمه‌شب',color:'linear-gradient(112deg,#20264d,#454b78)'},
+              {id:'graphite',label:'گرافیتی',color:'linear-gradient(112deg,#343d49,#65717e)'}
+            ]).map(item => <button key={item.id} type="button" className={dashboardBackground === item.id ? 'background-swatch selected' : 'background-swatch'} style={{background:item.color}} onClick={() => setDashboardBackground(item.id)} aria-label={'پس‌زمینه '+item.label} aria-pressed={dashboardBackground === item.id} title={item.label}><span>{dashboardBackground === item.id ? '✓' : ''}</span></button>)}
           </div>
           <form className="search-card" onSubmit={e => { e.preventDefault(); void navigate(query); }}>
             <Search/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="جستجوی سامانه، خدمت یا بوکمارک..."/>
