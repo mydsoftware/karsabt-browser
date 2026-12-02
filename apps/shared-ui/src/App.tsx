@@ -159,7 +159,16 @@ export default function App() {
   const [now, setNow] = useState(() => new Date());
   const [theme, setTheme] = useState<'light' | 'dark'>(() => localStorage.getItem(scopedStorageKey('karsabt.theme')) === 'dark' ? 'dark' : 'light');
   const [dashboardBackground, setDashboardBackground] = useState(() => localStorage.getItem(scopedStorageKey('karsabt.dashboardBackground')) || 'ocean');
+  const [dashboardShortcuts, setDashboardShortcuts] = useState<Array<{id:string;title:string;url:string}>>(() => {
+    try { const saved = localStorage.getItem(scopedStorageKey('karsabt.dashboardShortcuts')); const parsed = saved ? JSON.parse(saved) : []; return Array.isArray(parsed) ? parsed.filter((item:any) => item && typeof item.id === 'string' && typeof item.title === 'string' && typeof item.url === 'string').slice(0,12) : []; }
+    catch { return []; }
+  });
+  const [showShortcutForm, setShowShortcutForm] = useState(false);
+  const [editingShortcutId, setEditingShortcutId] = useState<string | null>(null);
+  const [shortcutTitle, setShortcutTitle] = useState('');
+  const [shortcutUrl, setShortcutUrl] = useState('');
   useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.dashboardBackground'), dashboardBackground); }, [dashboardBackground]);
+  useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.dashboardShortcuts'), JSON.stringify(dashboardShortcuts)); }, [dashboardShortcuts]);
   useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.theme'), theme); }, [theme]);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
@@ -755,6 +764,42 @@ export default function App() {
     picker.click();
   }
 
+  function saveDashboardShortcut(e: FormEvent) {
+    e.preventDefault();
+    const title = shortcutTitle.trim().slice(0, 60);
+    let target = shortcutUrl.trim();
+    if (!title || !target) return;
+    if (!/^https?:\\/\\//i.test(target)) target = 'https://' + target;
+    try {
+      const parsed = new URL(target);
+      if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('invalid protocol');
+      target = parsed.href;
+    } catch {
+      window.alert('نشانی اینترنتی معتبر نیست. یک آدرس با http یا https وارد کنید.');
+      return;
+    }
+    if (editingShortcutId) {
+      setDashboardShortcuts(old => old.map(item => item.id === editingShortcutId ? { ...item, title, url: target } : item));
+    } else {
+      if (dashboardShortcuts.length >= 12) { window.alert('حداکثر ۱۲ میانبر می‌توانید اضافه کنید.'); return; }
+      setDashboardShortcuts(old => [...old, { id: crypto.randomUUID(), title, url: target }]);
+    }
+    setShowShortcutForm(false); setEditingShortcutId(null); setShortcutTitle(''); setShortcutUrl('');
+  }
+
+  function editDashboardShortcut(item: {id:string;title:string;url:string}) {
+    setEditingShortcutId(item.id); setShortcutTitle(item.title); setShortcutUrl(item.url); setShowShortcutForm(true);
+  }
+
+  function moveDashboardShortcut(id: string, direction: -1 | 1) {
+    setDashboardShortcuts(old => {
+      const index = old.findIndex(item => item.id === id);
+      const target = index + direction;
+      if (index < 0 || target < 0 || target >= old.length) return old;
+      const next = [...old]; [next[index], next[target]] = [next[target], next[index]]; return next;
+    });
+  }
+
   function addBookmark(e: FormEvent) {
     e.preventDefault();
     if (!bookmarkTitle.trim() || !bookmarkUrl.trim()) return;
@@ -883,6 +928,14 @@ export default function App() {
               {id:'graphite',label:'گرافیتی',color:'linear-gradient(112deg,#343d49,#65717e)'}
             ]).map(item => <button key={item.id} type="button" className={dashboardBackground === item.id ? 'background-swatch selected' : 'background-swatch'} style={{background:item.color}} onClick={() => setDashboardBackground(item.id)} aria-label={'پس‌زمینه '+item.label} aria-pressed={dashboardBackground === item.id} title={item.label}><span>{dashboardBackground === item.id ? '✓' : ''}</span></button>)}
           </div>
+          <section className="dashboard-shortcuts" aria-label="میانبرهای شخصی">
+            <div className="section-heading"><div><h2>میانبرهای من</h2><p>سایت‌های پرکاربرد این پروفایل</p></div><button className="outline-btn" type="button" onClick={() => {setEditingShortcutId(null);setShortcutTitle('');setShortcutUrl('');setShowShortcutForm(true);}} disabled={dashboardShortcuts.length >= 12}><Plus size={14}/> افزودن میانبر</button></div>
+            {dashboardShortcuts.length ? <div className="dashboard-shortcut-grid">{dashboardShortcuts.map((item,index) => <article className="dashboard-shortcut" key={item.id}>
+              <button type="button" className="dashboard-shortcut-open" onClick={() => void navigate(item.url)}><span className="site-favicon">{item.title.slice(0,1)}</span><span><b>{item.title}</b><small>{new URL(item.url).hostname}</small></span><ExternalLink size={14}/></button>
+              <div className="dashboard-shortcut-actions"><button type="button" title="انتقال به بالا" aria-label={'انتقال '+item.title+' به بالا'} disabled={index===0} onClick={() => moveDashboardShortcut(item.id,-1)}><ChevronUp size={14}/></button><button type="button" title="انتقال به پایین" aria-label={'انتقال '+item.title+' به پایین'} disabled={index===dashboardShortcuts.length-1} onClick={() => moveDashboardShortcut(item.id,1)}><ChevronDown size={14}/></button><button type="button" title="ویرایش" aria-label={'ویرایش '+item.title} onClick={() => editDashboardShortcut(item)}><Pencil size={14}/></button><button type="button" title="حذف" aria-label={'حذف '+item.title} onClick={() => {if(confirm('این میانبر حذف شود؟')) setDashboardShortcuts(old=>old.filter(x=>x.id!==item.id));}}><Trash2 size={14}/></button></div>
+            </article>)}</div> : <div className="dashboard-shortcut-empty">هنوز میانبر شخصی اضافه نکرده‌اید. سایت‌های پراستفاده را اینجا ذخیره کنید.</div>}
+          </section>
+          {showShortcutForm && <div className="modal-backdrop" onClick={() => setShowShortcutForm(false)}><form className="dialog" onSubmit={saveDashboardShortcut} onClick={e => e.stopPropagation()}><div className="dialog-head"><b>{editingShortcutId ? 'ویرایش میانبر' : 'افزودن میانبر'}</b><button type="button" aria-label="بستن" onClick={() => setShowShortcutForm(false)}><X/></button></div><label>عنوان<input autoFocus value={shortcutTitle} onChange={e => setShortcutTitle(e.target.value)} required maxLength={60} placeholder="مثلاً سامانه مالیاتی"/></label><label>نشانی سایت<input value={shortcutUrl} onChange={e => setShortcutUrl(e.target.value)} required maxLength={2048} placeholder="https://example.ir"/></label><small>حداکثر ۱۲ میانبر؛ اطلاعات فقط در پروفایل فعلی ذخیره می‌شود.</small><button className="primary-btn">{editingShortcutId ? 'ذخیره تغییرات' : 'افزودن به صفحه اصلی'}</button></form></div>}
           <form className="search-card" onSubmit={e => { e.preventDefault(); void navigate(query); }}>
             <Search/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="جستجوی سامانه، خدمت یا بوکمارک..."/>
             {query && <button type="button" className="clear-search" onClick={() => setQuery('')}><X size={16}/></button>}
