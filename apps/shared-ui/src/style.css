@@ -53,3 +53,38 @@
 .widget-task-list label button{border:0;background:transparent;color:#9aa8b0;cursor:pointer;padding:2px}
 @media(max-width:850px){.widget-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.widget-grid{grid-template-columns:1fr}.dashboard-widget{min-height:unset}.widgets-toolbar{align-items:flex-start}.widget-picker{gap:8px}}
+
+
+/* تم تاریک صفحه تب جدید و پنل‌های مرورگر */
+.app-shell[data-theme="dark"]{background:#101b27;color:#d9e5ed;color-scheme:dark}
+.app-shell[data-theme="dark"] .topbar{background:#091521}
+.app-shell[data-theme="dark"] .toolbar,.app-shell[data-theme="dark"] footer{background:#142331;border-color:#263746;color:#9eb1bf}
+.app-shell[data-theme="dark"] .tab{background:#1b3041;color:#b8c8d3}
+.app-shell[data-theme="dark"] .tab.selected{background:#101b27;color:#e3edf3}
+.app-shell[data-theme="dark"] .sidebar{background:#142331;border-color:#263746}
+.app-shell[data-theme="dark"] .sidebar button{color:#a9bdca}
+.app-shell[data-theme="dark"] .sidebar button.active,.app-shell[data-theme="dark"] .sidebar button:hover{background:#1d3b49;color:#75d0c8}
+.app-shell[data-theme="dark"] .content{background:#101b27}
+.app-shell[data-theme="dark"] .welcome{background:linear-gradient(112deg,#102b40,#14545b)}
+.app-shell[data-theme="dark"] .search-card,.app-shell[data-theme="dark"] .bookmark-group,.app-shell[data-theme="dark"] .notice-panel,.app-shell[data-theme="dark"] .notice-item,.app-shell[data-theme="dark"] .tool-grid button,.app-shell[data-theme="dark"] .dashboard-widget,.app-shell[data-theme="dark"] .history-item,.app-shell[data-theme="dark"] .download-item,.app-shell[data-theme="dark"] .manage-group,.app-shell[data-theme="dark"] .notice-card,.app-shell[data-theme="dark"] .empty-state.large{background:#172735;border-color:#2a3d4c;color:#d8e5ed}
+.app-shell[data-theme="dark"] .bookmark-tile{background:#1a2c3a;border-color:#2a3d4c}
+.app-shell[data-theme="dark"] .bookmark-open,.app-shell[data-theme="dark"] .bookmark-open b,.app-shell[data-theme="dark"] .notice-copy b,.app-shell[data-theme="dark"] .section-heading h2,.app-shell[data-theme="dark"] .widgets-toolbar b,.app-shell[data-theme="dark"] .widget-title b,.app-shell[data-theme="dark"] .manage-bookmark b,.app-shell[data-theme="dark"] .history-copy b,.app-shell[data-theme="dark"] .download-copy b{color:#d8e5ed}
+.app-shell[data-theme="dark"] .section-heading p,.app-shell[data-theme="dark"] .bookmark-open small,.app-shell[data-theme="dark"] .widget-picker label,.app-shell[data-theme="dark"] .widget-picker>span,.app-shell[data-theme="dark"] .history-copy small,.app-shell[data-theme="dark"] .download-copy small{color:#91a7b6}
+.app-shell[data-theme="dark"] .address,.app-shell[data-theme="dark"] .manage-search,.app-shell[data-theme="dark"] .notice-controls>input,.app-shell[data-theme="dark"] .profile-controls select,.app-shell[data-theme="dark"] .dialog input,.app-shell[data-theme="dark"] .dialog textarea,.app-shell[data-theme="dark"] .dialog select,.app-shell[data-theme="dark"] .dashboard-widget textarea,.app-shell[data-theme="dark"] .widget-task-form input{background:#10202d;border-color:#304656;color:#e0eaf0}
+.app-shell[data-theme="dark"] .address input,.app-shell[data-theme="dark"] .search-card input,.app-shell[data-theme="dark"] .manage-search input{color:#e0eaf0}
+.app-shell[data-theme="dark"] .outline-btn,.app-shell[data-theme="dark"] .filter-tabs{background:#1b3040;border-color:#304656;color:#8bd2cc}
+.app-shell[data-theme="dark"] .filter-tabs button{color:#a8bac6}
+.app-shell[data-theme="dark"] .filter-tabs button.chosen{background:#294354;color:#8de0d4}
+.app-shell[data-theme="dark"] .widget-picker{background:#172c39;border-color:#2d4855}
+.app-shell[data-theme="dark"] .calendar-widget>strong{color:#7ed4ce}
+.app-shell[data-theme="dark"] .calendar-widget>span{color:#b6cbd5}
+.app-shell[data-theme="dark"] .notice-item:hover{background:#1d3342}
+.app-shell[data-theme="dark"] .dialog{background:#172735;color:#e0eaf0}
+.app-shell[data-theme="dark"] .dialog-head b,.app-shell[data-theme="dark"] .dialog label{color:#d8e5ed}
+.app-shell[data-theme="dark"] .browser-placeholder h2,.app-shell[data-theme="dark"] .module-placeholder h2{color:#d8e5ed}
+.app-shell[data-theme="dark"] .empty-state.large b{color:#d8e5ed}
+.app-shell[data-theme="dark"] .icon-btn{color:#a8bdca}
+.app-shell[data-theme="dark"] .icon-btn:hover,.app-shell[data-theme="dark"] .profile-add{background:#1b3444;color:#8bd2cc;border-color:#355061}
+.app-shell[data-theme="dark"] .side-separator{color:#718b9b}
+.app-shell[data-theme="dark"] .manage-group-head,.app-shell[data-theme="dark"] .manage-bookmark{border-color:#2a3d4c}
+.app-shell[data-theme="dark"] .notice-item{border-color:#2a3d4c}
