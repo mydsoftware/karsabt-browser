@@ -145,6 +145,11 @@ function readStoredNotices(): Notice[] {
 }
 
 export default function App() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
   const [url, setUrl] = useState('');
   const [profiles, setProfiles] = useState<BrowserProfile[]>([]);
   const [profileTabs, setProfileTabs] = useState<ProfileTabsSnapshot | null>(null);
@@ -841,7 +846,8 @@ export default function App() {
         {section === 'home' && <div className="home-view">
           <div className="welcome">
             <div><span className="eyebrow">میز کار مدیر کافی‌نت</span><h1>همه خدمات، یک‌جا در دسترس شماست</h1><p>سامانه‌های ثبت‌نام، نوبت‌دهی و خدمات اینترنتی را سریع‌تر پیدا کنید.</p></div>
-            <div className="welcome-meta"><div className="date-chip"><CalendarDays size={16}/>{new Intl.DateTimeFormat('fa-IR', { dateStyle: 'full' }).format(new Date())}</div><div className="online-chip"><i/>مرورگر آماده استفاده</div></div>
+            <div className="welcome-clock" aria-label="ساعت و تاریخ امروز"><span>ساعت محلی</span><strong>{new Intl.DateTimeFormat('fa-IR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(now)}</strong><small>{new Intl.DateTimeFormat('fa-IR', { dateStyle: 'full' }).format(now)}</small></div>
+            <div className="welcome-meta"><div className="online-chip"><i/>مرورگر آماده استفاده</div></div>
           </div>
           <form className="search-card" onSubmit={e => { e.preventDefault(); void navigate(query); }}>
             <Search/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="جستجوی سامانه، خدمت یا بوکمارک..."/>
