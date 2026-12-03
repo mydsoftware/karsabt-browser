@@ -810,7 +810,7 @@ export default function App() {
         backup = await decryptBackupEnvelope(backup, password);
       }
       const data = backup?.data;
-      if (backup?.product !== 'Karsabt Browser' || ![1, 2, 3].includes(backup?.schemaVersion) || !data ||
+      if (backup?.product !== 'Karsabt Browser' || ![1, 2, 3, 4].includes(backup?.schemaVersion) || !data ||
           !Array.isArray(data.groups) || !Array.isArray(data.notices) || !Array.isArray(data.history) ||
           !Array.isArray(data.customers) || !Array.isArray(data.orders)) {
         throw new Error('ساختار یا نسخه فایل پشتیبان معتبر نیست.');
@@ -881,13 +881,36 @@ export default function App() {
         ? preferences.dashboardShortcuts.filter((item: any) => item && typeof item.id === 'string' && typeof item.title === 'string' && typeof item.url === 'string' && (item.url.startsWith('https://') || item.url.startsWith('http://'))).slice(0,12).map((item: any) => ({ id: item.id.slice(0,100), title: item.title.slice(0,60), url: item.url.slice(0,2048) }))
         : [];
       const validNote = typeof preferences.dashboardNote === 'string' ? preferences.dashboardNote.slice(0,10000) : '';
-      if (!window.confirm('اطلاعات میزکار و تنظیمات فعلی این پروفایل با فایل پشتیبان جایگزین شود؟ این عملیات قابل بازگشت نیست.')) return;
+      const sourceProfile = typeof backup.profileName === 'string' ? backup.profileName.slice(0, 80) : 'پروفایل قدیمی/نامشخص';
+      const sourceProfileId = typeof backup.profileId === 'string' ? backup.profileId : '';
+      const targetProfile = profiles.find(profile => profile.id === activeProfileId)?.name || 'پروفایل فعلی';
+      const profileMismatch = Boolean(sourceProfileId && sourceProfileId !== activeProfileId);
+      const exportedDate = typeof backup.exportedAt === 'string' && !Number.isNaN(Date.parse(backup.exportedAt))
+        ? new Date(backup.exportedAt).toLocaleString('fa-IR') : 'نامشخص';
+      const importSummary = [
+        'جزئیات بازیابی نسخه پشتیبان:',
+        'پروفایل مبدأ: ' + sourceProfile,
+        'پروفایل مقصد: ' + targetProfile,
+        'تاریخ تهیه: ' + exportedDate,
+        'مشتریان: ' + validCustomers.length,
+        'سفارش‌ها: ' + validOrders.length,
+        'دسته‌های بوکمارک: ' + validGroups.length,
+        'یادآورها: ' + validNotices.length,
+        'سوابق مرور: ' + validHistory.length,
+        'دانلودها: ' + validDownloads.length,
+        '',
+        profileMismatch ? 'هشدار: شناسه پروفایل فایل با پروفایل فعال متفاوت است. اطلاعات در پروفایل فعال بازیابی می‌شود و پروفایل مبدأ تغییر نمی‌کند.' : 'اطلاعات در پروفایل فعال بازیابی خواهد شد.',
+        'اطلاعات فعلی پروفایل مقصد جایگزین می‌شود و این عملیات قابل بازگشت نیست.',
+        '',
+        'آیا ادامه می‌دهید؟'
+      ].join('\\n');
+      if (!window.confirm(importSummary)) return;
       if (data.downloads !== undefined) { setDownloads(validDownloads); if (!secureDataEnabled) localStorage.setItem(scopedStorageKey('karsabt.downloads'), JSON.stringify(validDownloads)); }
       setGroups(validGroups); setNotices(validNotices); setHistory(validHistory);
       setCustomers(validCustomers); setOrders(validOrders);
       setTheme(validTheme); setDashboardBackground(validBackground); setWidgetVisibility(validWidgets);
       setDashboardNote(validNote); setDailyTasks(validTasks); setDashboardShortcuts(validShortcuts);
-      setBackupMessage('بازیابی کامل شد؛ ' + validCustomers.length + ' مشتری، ' + validOrders.length + ' سفارش و تنظیمات صفحه اصلی بازیابی شدند.');
+      setBackupMessage('بازیابی در پروفایل «' + targetProfile + '» کامل شد؛ ' + validCustomers.length + ' مشتری، ' + validOrders.length + ' سفارش و تنظیمات میزکار بازیابی شدند.');
     } catch (error) {
       setBackupMessage(error instanceof Error ? error.message : 'خواندن فایل پشتیبان ناموفق بود.');
     }
