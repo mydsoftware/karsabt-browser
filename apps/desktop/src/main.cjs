@@ -3,11 +3,13 @@ const { randomUUID } = require('node:crypto');
 const { autoUpdater } = require('electron-updater');
 const path = require('node:path');
 const fs = require('node:fs');
+const { spawn } = require('node:child_process');
 
 let win;
 const browserTabs = new Map();
 const activeDownloads = new Map();
 const activeDownloadProfiles = new Map();
+const downloadSamples = new Map();
 let activeTabId = null;
 let activeProfileId = 'default';
 let browserProfiles = [{ id: 'default', name: 'پروفایل اصلی', createdAt: new Date().toISOString() }];
@@ -139,16 +141,32 @@ function attachDownloadListener(browserSession) {
     const downloadId = randomUUID();
     activeDownloads.set(downloadId, item);
     activeDownloadProfiles.set(downloadId, owningProfileId);
+    downloadSamples.set(downloadId, { receivedBytes: 0, at: Date.now() });
     item.setSaveDialogOptions({ title: 'ذخیره فایل دانلودی', buttonLabel: 'ذخیره', defaultPath: item.getFilename() });
+    const startedAt = new Date().toISOString();
     const publish = (state) => {
       if (!win || win.isDestroyed() || activeProfileId !== owningProfileId) return;
+      const receivedBytes = item.getReceivedBytes();
+      const totalBytes = item.getTotalBytes();
+      const now = Date.now();
+      const previous = downloadSamples.get(downloadId) || { receivedBytes, at: now };
+      const elapsedSeconds = Math.max(0, (now - previous.at) / 1000);
+      const speedBps = state === 'progressing' && elapsedSeconds > 0
+        ? Math.max(0, Math.round((receivedBytes - previous.receivedBytes) / elapsedSeconds)) : 0;
+      const remainingSeconds = speedBps > 0 && totalBytes > receivedBytes
+        ? Math.ceil((totalBytes - receivedBytes) / speedBps) : null;
+      downloadSamples.set(downloadId, { receivedBytes, at: now });
       win.webContents.send('browser:download', { id: downloadId, url: item.getURL(), filename: item.getFilename(), state,
-        receivedBytes: item.getReceivedBytes(), totalBytes: item.getTotalBytes(), savePath: item.getSavePath(),
-        startedAt: new Date().toISOString(), profileId: owningProfileId });
+        receivedBytes, totalBytes, speedBps, remainingSeconds, savePath: item.getSavePath(),
+        startedAt, profileId: owningProfileId });
     };
     publish('progressing');
     item.on('updated', (_updateEvent, state) => publish(state === 'interrupted' ? 'interrupted' : 'progressing'));
-    item.once('done', (_doneEvent, state) => { publish(state); if (state !== 'completed') { activeDownloads.delete(downloadId); activeDownloadProfiles.delete(downloadId); } });
+    item.once('done', (_doneEvent, state) => {
+      publish(state);
+      downloadSamples.delete(downloadId);
+      if (state !== 'completed') { activeDownloads.delete(downloadId); activeDownloadProfiles.delete(downloadId); }
+    });
   });
 }
 
@@ -372,6 +390,39 @@ ipcMain.handle('browser:print-page', async event => {
     logDiagnostic('print-to-pdf-failed', error instanceof Error ? error.message : String(error));
     return false;
   }
+});
+ipcMain.handle('browser:print-document', async event => {
+  if (!trustedUi(event) || !activeTabId) return false;
+  const view = browserTabs.get(activeTabId);
+  if (!view || view.webContents.isDestroyed()) return false;
+  return new Promise(resolve => {
+    try {
+      view.webContents.print({ silent: false, printBackground: true }, (success, failureReason) => {
+        if (!success && failureReason) logDiagnostic('print-failed', failureReason);
+        resolve(Boolean(success));
+      });
+    } catch (error) {
+      logDiagnostic('print-failed', error instanceof Error ? error.message : String(error));
+      resolve(false);
+    }
+  });
+});
+ipcMain.handle('browser:scanner-open', event => {
+  if (!trustedUi(event)) return false;
+  let command; let args = [];
+  if (process.platform === 'win32') command = 'wiaacmgr.exe';
+  else if (process.platform === 'darwin') { command = 'open'; args = ['-a', 'Image Capture']; }
+  else command = 'simple-scan';
+  return new Promise(resolve => {
+    try {
+      const child = spawn(command, args, { detached: true, stdio: 'ignore', windowsHide: true });
+      child.once('spawn', () => { child.unref(); resolve(true); });
+      child.once('error', error => { logDiagnostic('scanner-launch-failed', error.message); resolve(false); });
+    } catch (error) {
+      logDiagnostic('scanner-launch-failed', error instanceof Error ? error.message : String(error));
+      resolve(false);
+    }
+  });
 });
 ipcMain.handle('browser:site-data-clear', async event => {
   if (!trustedUi(event)) return false;
