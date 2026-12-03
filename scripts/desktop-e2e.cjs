@@ -22,7 +22,7 @@ async function main() {
   try {
     app = await _electron.launch({
       executablePath: electronBinary,
-      args: [desktopDir, '--disable-gpu', '--no-first-run', '--no-default-browser-check'],
+      args: [desktopDir, '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--user-data-dir=' + tempDir],
       env: {
         ...process.env,
         ELECTRON_DISABLE_SECURITY_WARNINGS: 'true',
