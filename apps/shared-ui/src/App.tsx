@@ -313,6 +313,7 @@ export default function App() {
           clearLegacy();
           setSecureDataMessage('اطلاعات کاری و تنظیمات این پروفایل با رمزنگاری بومی دستگاه نگهداری می‌شوند.');
         } else if (result.error) {
+          setSecureDataEnabled(false);
           setSecureDataMessage('خواندن اطلاعات رمزنگاری‌شده ناموفق بود؛ برای جلوگیری از بازنویسی، ذخیره‌سازی متوقف شد.');
           setSecureDataReady(true);
           return;
@@ -805,7 +806,7 @@ export default function App() {
         : [];
       const validNote = typeof preferences.dashboardNote === 'string' ? preferences.dashboardNote.slice(0,10000) : '';
       if (!window.confirm('اطلاعات میزکار و تنظیمات فعلی این پروفایل با فایل پشتیبان جایگزین شود؟ این عملیات قابل بازگشت نیست.')) return;
-      if (data.downloads !== undefined) localStorage.setItem(scopedStorageKey('karsabt.downloads'), JSON.stringify(validDownloads));
+      if (data.downloads !== undefined) { setDownloads(validDownloads); if (!secureDataEnabled) localStorage.setItem(scopedStorageKey('karsabt.downloads'), JSON.stringify(validDownloads)); }
       setGroups(validGroups); setNotices(validNotices); setHistory(validHistory);
       setCustomers(validCustomers); setOrders(validOrders);
       setTheme(validTheme); setDashboardBackground(validBackground); setWidgetVisibility(validWidgets);
@@ -1317,7 +1318,7 @@ export default function App() {
           <section className="manage-group">
             <div className="manage-group-head"><div className="group-icon"><FileText size={18}/></div><b>پشتیبان اطلاعات میزکار</b></div>
             <div style={{padding:'14px'}}>
-              <p>از اطلاعات کاری و تنظیمات همین پروفایل شامل بوکمارک‌ها، یادآورها، تاریخچه، دانلودها، مشتریان، سفارش‌ها، تم، ابزارک‌ها، یادداشت‌ها، کارهای روزانه و میانبرهای شخصی فایل پشتیبان رمزنگاری‌شده تهیه می‌کند. رمز فایل را جداگانه و در جای امن نگه دارید؛ بدون آن بازیابی ممکن نیست.</p>
+              <p>از اطلاعات کاری و تنظیمات همین پروفایل شامل بوکمارک‌ها، یادآورها، تاریخچه، دانلودها، مشتریان، سفارش‌ها، تم، ابزارک‌ها، یادداشت‌ها، کارهای روزانه و میانبرهای شخصی فایل پشتیبان رمزنگاری‌شده تهیه می‌کند. در نسخه دسکتاپ و اندروید، داده‌های اصلی میزکار نیز در مخزن امن دستگاه رمزنگاری می‌شوند. رمز فایل را جداگانه و در جای امن نگه دارید؛ بدون آن بازیابی ممکن نیست.</p>
               <button className="outline-btn" onClick={exportWorkspaceBackup}><Download size={16}/> دریافت نسخه پشتیبان</button>
               <input id="workspace-backup-import" type="file" accept="application/json,.json,.kbackup" style={{display:'none'}} onChange={e => { const file = e.currentTarget.files?.[0]; if (file) void importWorkspaceBackup(file); e.currentTarget.value = ''; }} />
               <button className="outline-btn" style={{marginInlineStart:8}} onClick={() => document.getElementById('workspace-backup-import')?.click()}>بازیابی نسخه پشتیبان</button>
