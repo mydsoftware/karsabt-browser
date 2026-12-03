@@ -263,8 +263,20 @@ export default function App() {
   useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.bookmarkGroups'), JSON.stringify(groups)); }, [groups]);
   useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.notices'), JSON.stringify(notices)); }, [notices]);
 
+
+  useEffect(() => {
+    if (!secureDataReady || secureDataEnabled) return;
+    localStorage.setItem(scopedStorageKey('karsabt.customers'), JSON.stringify(customers));
+  }, [customers, secureDataReady, secureDataEnabled, activeProfileId]);
+  useEffect(() => {
+    if (!secureDataReady || secureDataEnabled) return;
+    localStorage.setItem(scopedStorageKey('karsabt.orders'), JSON.stringify(orders));
+  }, [orders, secureDataReady, secureDataEnabled, activeProfileId]);
+
   useEffect(() => {
     if (!profileReady || !profileLockReady || profileLocked) return;
+    setSecureDataReady(false);
+    setSecureDataEnabled(false);
     let cancelled = false;
     async function loadSensitiveProfileData() {
       const bridge = window.cafeBrowser;
@@ -480,6 +492,7 @@ export default function App() {
       if (saved.version !== 1 || !saved.salt || !saved.verifier) throw new Error('invalid-lock');
       const actual = await deriveProfilePassword(unlockPassword, fromBase64(saved.salt));
       if (actual !== saved.verifier) { setUnlockError('رمز واردشده صحیح نیست.'); return; }
+      setSecureDataReady(false);
       setProfileLocked(false);
       setUnlockPassword('');
     } catch {
@@ -499,6 +512,7 @@ export default function App() {
         if (actual !== saved.verifier) { window.alert('رمز صحیح نیست.'); return; }
         localStorage.removeItem(profileLockKey(activeProfileId));
         setProfileHasPassword(false);
+        setSecureDataReady(false);
         setProfileLocked(false);
         window.alert('قفل پروفایل غیرفعال شد.');
       } catch { window.alert('امکان بررسی رمز وجود ندارد.'); }
@@ -1046,7 +1060,7 @@ export default function App() {
   <div className="app-shell" data-theme={theme} dir="rtl">
     <header className="topbar">
       <div className="brand"><div className="brand-mark">ک</div><div><b>Karsabt Browser</b><small>مرورگر تخصصی کافی‌نت</small></div></div>
-      <button className="profile-add theme-toggle" type="button" onClick={() => setTheme(value => value === 'dark' ? 'light' : 'dark')} title={theme === 'dark' ? 'فعال‌کردن حالت روشن' : 'فعال‌کردن حالت تاریک'} aria-label={theme === 'dark' ? 'حالت روشن' : 'حالت تاریک'}>{theme === 'dark' ? <Sun size={15}/> : <Moon size={15}/>}</button><div className="profile-controls">{profiles.length > 0 && <select aria-label="پروفایل فعال" value={activeProfileId} onChange={e => void changeProfile(e.target.value)}>{profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select>}{profiles.length > 0 && window.cafeBrowser?.deleteProfile && <button className="profile-add" onClick={() => void removeProfile()} title="حذف پروفایل فعال"><Trash2 size={14}/></button>}<button className="profile-add" onClick={() => { nav('profile-tabs'); void refreshProfileTabs(); }} title="مدیریت تب‌های پروفایل"><Grid2X2 size={14}/></button><button className="profile-add" onClick={() => profileHasPassword ? setProfileLocked(true) : void configureProfilePassword()} title={profileHasPassword ? 'قفل‌کردن فوری پروفایل' : 'تنظیم رمز پروفایل'} aria-label="قفل پروفایل"><ShieldCheck size={14}/></button><button className="profile-add" onClick={() => void changeProfile(activeProfileId)} title="بازکردن پروفایل فعال"><ExternalLink size={14}/></button><button className="profile-add" onClick={() => void addProfile()} title="پروفایل جدید"><Plus size={14}/></button></div>
+      <button className="profile-add theme-toggle" type="button" onClick={() => setTheme(value => value === 'dark' ? 'light' : 'dark')} title={theme === 'dark' ? 'فعال‌کردن حالت روشن' : 'فعال‌کردن حالت تاریک'} aria-label={theme === 'dark' ? 'حالت روشن' : 'حالت تاریک'}>{theme === 'dark' ? <Sun size={15}/> : <Moon size={15}/>}</button><div className="profile-controls">{profiles.length > 0 && <select aria-label="پروفایل فعال" value={activeProfileId} onChange={e => void changeProfile(e.target.value)}>{profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select>}{profiles.length > 0 && window.cafeBrowser?.deleteProfile && <button className="profile-add" onClick={() => void removeProfile()} title="حذف پروفایل فعال"><Trash2 size={14}/></button>}<button className="profile-add" onClick={() => { nav('profile-tabs'); void refreshProfileTabs(); }} title="مدیریت تب‌های پروفایل"><Grid2X2 size={14}/></button><button className="profile-add" onClick={() => { if (profileHasPassword) { setSecureDataReady(false); setProfileLocked(true); } else void configureProfilePassword(); }} title={profileHasPassword ? 'قفل‌کردن فوری پروفایل' : 'تنظیم رمز پروفایل'} aria-label="قفل پروفایل"><ShieldCheck size={14}/></button><button className="profile-add" onClick={() => void changeProfile(activeProfileId)} title="بازکردن پروفایل فعال"><ExternalLink size={14}/></button><button className="profile-add" onClick={() => void addProfile()} title="پروفایل جدید"><Plus size={14}/></button></div>
       <div className="tabs">
         {tabs.map(t => <button key={t.id} className={`tab ${active === t.id ? 'selected' : ''}`} onClick={() => {
           setActive(t.id); setUrl(t.url); void window.cafeBrowser?.activateTab(t.id); if (t.url) void navigate(t.url, t.id); else { void window.cafeBrowser?.showBrowser(false, t.id); setSection('home'); }
@@ -1182,6 +1196,7 @@ export default function App() {
         {section !== 'home' && section !== 'browser' && section !== 'notices' && section !== 'bookmarks' && section !== 'services' && section !== 'history' && section !== 'downloads' && section !== 'profile-tabs' && section !== 'settings' && section !== 'customers' && section !== 'orders' && <div className="module-placeholder"><div className="module-icon"><Sparkles/></div><h2>{sectionTitles[section] || (section === 'downloads' ? 'مدیریت دانلودها' : section === 'tools' ? 'ابزارهای کافی‌نت' : 'بخش جدید')}</h2><p>این بخش در نقشه توسعه قرار دارد و هنوز به ماژول عملیاتی متصل نشده است.</p><span className="status-pill">در حال توسعه</span></div>}
         {section === 'customers' && <div className="module-view">
           <div className="page-heading"><div><span className="eyebrow-dark">مدیریت ارتباط با مشتری</span><h1>مشتریان</h1><p>اطلاعات تماس، یادداشت‌ها و تعداد سفارش‌های هر مشتری در این دستگاه نگهداری می‌شود.</p></div><button className="primary-btn" onClick={() => setShowCustomerForm(true)}><Plus size={16}/> مشتری جدید</button></div>
+          {secureDataMessage && <div className="secure-data-notice" role="status">{secureDataMessage}</div>}
           <div className="manage-search"><Search/><input value={customerSearch} onChange={e => setCustomerSearch(e.target.value)} placeholder="جستجوی نام، تلفن یا یادداشت..."/><span>{customers.length} مشتری</span></div>
           <div className="manage-groups">
             {filteredCustomers.length ? filteredCustomers.map(customer => <section className="manage-group" key={customer.id}>
@@ -1193,6 +1208,7 @@ export default function App() {
         </div>}
         {section === 'orders' && <div className="module-view">
           <div className="page-heading"><div><span className="eyebrow-dark">پیگیری خدمات</span><h1>سفارش‌ها</h1><p>سفارش‌های مشتریان، مبلغ و وضعیت انجام خدمت را ثبت و پیگیری کنید.</p></div><div className="heading-actions"><button className="outline-btn" onClick={exportOrdersCsv}>خروجی CSV</button><button className="primary-btn" onClick={() => { if (!customers.length) { window.alert('ابتدا یک مشتری ثبت کنید.'); return; } setShowOrderForm(true); }}><Plus size={16}/> سفارش جدید</button></div></div>
+          {secureDataMessage && <div className="secure-data-notice" role="status">{secureDataMessage}</div>}
           <div className="manage-search"><Search/><input value={orderSearch} onChange={e => setOrderSearch(e.target.value)} placeholder="جستجوی خدمت یا نام مشتری..."/><span>{orders.length} سفارش</span></div>
           <div className="manage-groups">
             {filteredOrders.length ? filteredOrders.map(order => {
