@@ -682,7 +682,7 @@ export default function App() {
         profileId: activeProfileId,
         data: {
           groups, notices, history, customers, orders,
-          downloads: (() => { try { const raw = localStorage.getItem(scopedStorageKey('karsabt.downloads')); return raw ? JSON.parse(raw) : []; } catch { return []; } })(),
+          downloads,
           preferences: {
             theme, dashboardBackground, dashboardWidgets: widgetVisibility,
             dashboardNote, dashboardTasks: dailyTasks, dashboardShortcuts
