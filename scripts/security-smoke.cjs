@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 
 const read = (file) => fs.readFileSync(file, 'utf8');
 const app = read('apps/shared-ui/src/App.tsx');
+const backupCrypto = read('apps/shared-ui/src/backup-crypto.mjs');
 const desktop = read('apps/desktop/src/main.cjs');
 const android = read('apps/android/app/src/main/java/ir/cafebrowser/app/MainActivity.kt');
 const manifest = read('apps/android/app/src/main/AndroidManifest.xml');
@@ -11,10 +12,10 @@ const gradle = read('apps/android/app/build.gradle.kts');
 const workflow = read('.github/workflows/shared-ui.yml');
 
 const checks = [
-  ['backup key derivation is asynchronous', app.includes('async function backupKeyFromPassword')],
-  ['backup uses PBKDF2-SHA256 with 310000 iterations', app.includes("iterations: 310000, hash: 'SHA-256'")],
-  ['backup encryption uses AES-GCM', app.includes("name: 'AES-GCM'") && app.includes("'AES-256-GCM'")],
-  ['backup validates salt, IV and ciphertext sizes', app.includes('salt.length !== 16 || iv.length !== 12 || ciphertext.length < 16')],
+  ['backup key derivation is asynchronous', backupCrypto.includes('async function deriveKey')],
+  ['backup uses PBKDF2-SHA256 with 310000 iterations', backupCrypto.includes('iterations: ITERATIONS, hash: \'SHA-256\'') && backupCrypto.includes('const ITERATIONS = 310000')],
+  ['backup encryption uses AES-GCM', backupCrypto.includes("name: 'AES-GCM'") && backupCrypto.includes("cipher: 'AES-256-GCM'")],
+  ['backup validates salt, IV and ciphertext sizes', backupCrypto.includes('salt.length !== 16 || iv.length !== 12 || ciphertext.length < 16')],
   ['legacy plaintext backups require explicit warning', app.includes('پشتیبان قدیمی و بدون رمزنگاری')],
   ['profile identity gates rendering', app.includes('secureDataProfileId !== activeProfileId) return')],
   ['profile identity gates secure writes', app.includes('secureDataProfileId !== activeProfileId || !secureDataEnabled')],
