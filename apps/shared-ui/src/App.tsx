@@ -138,6 +138,14 @@ const defaultGroups: BookmarkGroup[] = [
     { id: 'irancell', title: 'ایرانسل', url: 'https://irancell.ir', description: 'خدمات مشترکان ایرانسل' },
     { id: 'postbank', title: 'پست بانک ایران', url: 'https://www.postbank.ir', description: 'خدمات بانکی و شعب' }
   ]},
+  { id: 'marketplaces', title: 'خرید، فروش و خدمات آنلاین', icon: 'business', items: [
+    { id: 'divar', title: 'دیوار', url: 'https://divar.ir', description: 'آگهی‌های خرید، فروش و خدمات', pinned: true },
+    { id: 'sheypoor', title: 'شیپور', url: 'https://www.sheypoor.com', description: 'بازار آگهی‌های آنلاین' },
+    { id: 'digikala', title: 'دیجی‌کالا', url: 'https://www.digikala.com', description: 'خرید اینترنتی کالا' },
+    { id: 'torob', title: 'ترب', url: 'https://torob.com', description: 'مقایسه قیمت کالاها' },
+    { id: 'snapp', title: 'اسنپ', url: 'https://snapp.ir', description: 'خدمات حمل‌ونقل و سفارش آنلاین' },
+    { id: 'tapsi', title: 'تپسی', url: 'https://tapsi.ir', description: 'خدمات درخواست خودرو' }
+  ]},
   { id: 'calendar', title: 'تقویم و زمان', icon: 'calendar', items: [
     { id: 'timeir', title: 'تقویم رسمی Time.ir', url: 'https://www.time.ir', description: 'تاریخ شمسی، مناسبت‌ها و تعطیلات', pinned: true }
   ]}
@@ -1335,7 +1343,7 @@ export default function App() {
           {showGroupForm && <div className="modal-backdrop" onClick={() => setShowGroupForm(false)}><form className="dialog" onSubmit={addGroup} onClick={e => e.stopPropagation()}><div className="dialog-head"><b>ایجاد دسته‌بندی</b><button type="button" onClick={() => setShowGroupForm(false)}><X/></button></div><label>عنوان دسته<input autoFocus value={groupTitle} onChange={e => setGroupTitle(e.target.value)} required placeholder="مثلاً خدمات بانکی"/></label><button className="primary-btn">ایجاد دسته</button></form></div>}
         </div>}
         {section !== 'home' && section !== 'browser' && section !== 'notices' && section !== 'bookmarks' && section !== 'services' && section !== 'history' && section !== 'downloads' && section !== 'profile-tabs' && section !== 'settings' && section !== 'customers' && section !== 'orders' && section !== 'tools' && <div className="module-placeholder"><div className="module-icon"><Sparkles/></div><h2>{sectionTitles[section] || (section === 'downloads' ? 'مدیریت دانلودها' : section === 'tools' ? 'ابزارهای کافی‌نت' : 'بخش جدید')}</h2><p>این بخش در نقشه توسعه قرار دارد و هنوز به ماژول عملیاتی متصل نشده است.</p><span className="status-pill">در حال توسعه</span></div>}
-        {section === 'tools' && <UtilityCenter onPrint={async () => { const printed = await window.cafeBrowser?.printDocument?.(); if (!printed) window.print(); }} onScan={async () => { const opened = await window.cafeBrowser?.openScanner?.(); if (!opened) window.alert('برنامه اسکن سیستم در دسترس نیست؛ از گزینه اسکن با دوربین استفاده کنید.'); }} onCalendar={() => void navigate('https://www.time.ir/')} />}
+        {section === 'tools' && <UtilityCenter onPrint={async () => { if (window.cafeBrowser?.printDocument) await window.cafeBrowser.printDocument(); else window.print(); }} onScan={async () => { const opened = await window.cafeBrowser?.openScanner?.(); if (!opened) window.alert('برنامه اسکن سیستم در دسترس نیست؛ از گزینه اسکن با دوربین استفاده کنید.'); }} onCalendar={() => void navigate('https://www.time.ir/')} />}
         {section === 'customers' && <div className="module-view">
           <div className="page-heading"><div><span className="eyebrow-dark">مدیریت ارتباط با مشتری</span><h1>مشتریان</h1><p>اطلاعات تماس، یادداشت‌ها و تعداد سفارش‌های هر مشتری در این دستگاه نگهداری می‌شود.</p></div><button className="primary-btn" onClick={() => setShowCustomerForm(true)}><Plus size={16}/> مشتری جدید</button></div>
           {secureDataMessage && <div className="secure-data-notice" role="status">{secureDataMessage}</div>}
