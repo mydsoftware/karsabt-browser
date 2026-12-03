@@ -18,6 +18,16 @@ import android.widget.FrameLayout
 import android.widget.ProgressBar
 import android.graphics.Color
 import android.net.Uri
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.io.File
+import java.nio.charset.StandardCharsets
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import androidx.webkit.WebViewAssetLoader
 
 class MainActivity : Activity() {
@@ -107,6 +117,8 @@ class MainActivity : Activity() {
                     "readDiagnostics: () => Promise.resolve(AndroidCafeBrowser.readDiagnostics())," +
                     "clearDiagnostics: () => Promise.resolve(AndroidCafeBrowser.clearDiagnostics())," +
                     "listProfiles: () => Promise.resolve(JSON.parse(AndroidCafeBrowser.listProfiles()))," +
+                    "readSecureProfileData: () => Promise.resolve(JSON.parse(AndroidCafeBrowser.readSecureProfileData()))," +
+                    "writeSecureProfileData: (data) => Promise.resolve(AndroidCafeBrowser.writeSecureProfileData(JSON.stringify(data)))," +
                     "createProfile: (name) => { const p = JSON.parse(AndroidCafeBrowser.createProfile(String(name))); return Promise.resolve(p.error ? null : p); }," +
                     "switchProfile: (id) => { const p = JSON.parse(AndroidCafeBrowser.switchProfile(String(id))); return Promise.resolve(p.error ? null : p); }," +
                     "deleteProfile: (id) => { const p = JSON.parse(AndroidCafeBrowser.deleteProfile(String(id))); return Promise.resolve(p.error ? null : p); }," +
@@ -225,6 +237,92 @@ class MainActivity : Activity() {
     }
 
 
+
+    private fun activeSecureProfileId(): String =
+        (profilePreferences().getString("active", "") ?: "").ifBlank { "default" }
+
+    private fun secureProfileDataFile(): File? {
+        val id = activeSecureProfileId()
+        if (!id.matches(Regex("^(default|android-profile-[1-4])$"))) return null
+        if (id != "default" && profileEntries().none { it.optString("id") == id }) return null
+        val directory = File(filesDir, "secure-profile-data")
+        if (!directory.exists() && !directory.mkdirs()) return null
+        return File(directory, "$id.bin")
+    }
+
+    private fun secureProfileDataKey(): SecretKey {
+        val alias = "karsabt_profile_data_aes_gcm_v1"
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val existing = store.getKey(alias, null) as? SecretKey
+        if (existing != null) return existing
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                alias,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
+    }
+
+    private fun readSecureProfileDataJson(): String {
+        val id = activeSecureProfileId()
+        return try {
+            val file = secureProfileDataFile() ?: return JSONObject().put("available", false).put("data", JSONObject.NULL).toString()
+            if (!file.exists()) return JSONObject().put("available", true).put("backend", "AndroidKeyStore").put("data", JSONObject.NULL).toString()
+            val envelope = JSONObject(file.readText(Charsets.UTF_8))
+            if (envelope.optInt("version") != 1) throw IllegalStateException("unsupported encrypted data version")
+            val iv = Base64.decode(envelope.getString("iv"), Base64.NO_WRAP)
+            val ciphertext = Base64.decode(envelope.getString("ciphertext"), Base64.NO_WRAP)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, secureProfileDataKey(), GCMParameterSpec(128, iv))
+            cipher.updateAAD(id.toByteArray(StandardCharsets.UTF_8))
+            val plain = String(cipher.doFinal(ciphertext), Charsets.UTF_8)
+            val data = JSONObject(plain)
+            if (!data.has("customers") || !data.has("orders") ||
+                data.optJSONArray("customers") == null || data.optJSONArray("orders") == null
+            ) throw IllegalStateException("invalid secure profile data")
+            JSONObject().put("available", true).put("backend", "AndroidKeyStore").put("data", data).toString()
+        } catch (error: Exception) {
+            BrowserDiagnostics.record(this, "secure-profile-data-read", error.javaClass.simpleName, error.message)
+            JSONObject().put("available", true).put("backend", "AndroidKeyStore").put("data", JSONObject.NULL).put("error", "secure-data-read-failed").toString()
+        }
+    }
+
+    private fun writeSecureProfileDataJson(raw: String): Boolean {
+        return try {
+            val file = secureProfileDataFile() ?: return false
+            val data = JSONObject(raw)
+            val customers = data.optJSONArray("customers") ?: return false
+            val orders = data.optJSONArray("orders") ?: return false
+            if (customers.length() > 5000 || orders.length() > 5000) return false
+            val plain = JSONObject().put("customers", customers).put("orders", orders).toString()
+            if (plain.toByteArray(Charsets.UTF_8).size > 10 * 1024 * 1024) return false
+            val id = activeSecureProfileId()
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, secureProfileDataKey())
+            cipher.updateAAD(id.toByteArray(StandardCharsets.UTF_8))
+            val ciphertext = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
+            val envelope = JSONObject()
+                .put("version", 1)
+                .put("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+                .put("ciphertext", Base64.encodeToString(ciphertext, Base64.NO_WRAP))
+            val temporary = File(file.parentFile, file.name + ".tmp")
+            temporary.writeText(envelope.toString(), Charsets.UTF_8)
+            if (!temporary.renameTo(file)) {
+                file.outputStream().use { output -> temporary.inputStream().use { input -> input.copyTo(output) } }
+                temporary.delete()
+            }
+            true
+        } catch (error: Exception) {
+            BrowserDiagnostics.record(this, "secure-profile-data-write", error.javaClass.simpleName, error.message)
+            false
+        }
+    }
+
     private fun profilePreferences() = getSharedPreferences("karsabt_profiles", MODE_PRIVATE)
     private fun profileEntries(): MutableList<JSONObject> {
         val raw = profilePreferences().getString("items", "[]") ?: "[]"
@@ -301,6 +399,9 @@ class MainActivity : Activity() {
             return true
         }
 
+        @JavascriptInterface fun readSecureProfileData(): String = readSecureProfileDataJson()
+        @JavascriptInterface fun writeSecureProfileData(raw: String): Boolean = writeSecureProfileDataJson(raw)
+
         @JavascriptInterface fun readDiagnostics(): String = BrowserDiagnostics.read(this@MainActivity)
         @JavascriptInterface fun clearDiagnostics(): Boolean = BrowserDiagnostics.clear(this@MainActivity)
 
@@ -365,6 +466,7 @@ class MainActivity : Activity() {
             val slot = profile.optInt("slot", 0)
             if (slot !in 1..4) return JSONObject().put("error", "شناسه پروفایل نامعتبر است").toString()
             entries.removeAll { it.optString("id") == id }
+            runCatching { File(File(filesDir, "secure-profile-data"), "$id.bin").delete() }
             val oldActive = profilePreferences().getString("active", "") ?: ""
             val nextActive = if (oldActive == id) entries.firstOrNull()?.optString("id").orEmpty() else oldActive
             saveProfileEntries(entries)
