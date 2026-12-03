@@ -418,8 +418,8 @@ ipcMain.handle('browser:secure-data-read', event => {
     if (!fs.existsSync(file)) return { ...status, data: null };
     const encrypted = fs.readFileSync(file);
     const parsed = JSON.parse(safeStorage.decryptString(encrypted));
-    if (!parsed || parsed.version !== 1 || !Array.isArray(parsed.customers) || !Array.isArray(parsed.orders)) throw new Error('فرمت داده رمزنگاری‌شده معتبر نیست');
-    return { ...status, data: { customers: parsed.customers, orders: parsed.orders } };
+    if (!parsed || ![1, 2].includes(parsed.version) || !Array.isArray(parsed.customers) || !Array.isArray(parsed.orders)) throw new Error('فرمت داده رمزنگاری‌شده معتبر نیست');
+    return { ...status, data: parsed };
   } catch (error) {
     logDiagnostic('secure-profile-data-read-failed', error instanceof Error ? error.message : String(error));
     return { ...status, data: null, error: 'secure-data-read-failed' };
@@ -431,7 +431,9 @@ ipcMain.handle('browser:secure-data-write', (event, payload) => {
   if (!status.available) return false;
   try {
     if (!payload || !Array.isArray(payload.customers) || !Array.isArray(payload.orders) || payload.customers.length > 5000 || payload.orders.length > 5000) return false;
-    const serialized = JSON.stringify({ version: 1, customers: payload.customers, orders: payload.orders });
+    for (const key of ['groups', 'notices', 'history', 'downloads']) if (payload[key] !== undefined && !Array.isArray(payload[key])) return false;
+    if (payload.preferences !== undefined && (typeof payload.preferences !== 'object' || payload.preferences === null || Array.isArray(payload.preferences))) return false;
+    const serialized = JSON.stringify({ ...payload, version: 2 });
     if (Buffer.byteLength(serialized, 'utf8') > 10 * 1024 * 1024) return false;
     const file = secureProfileDataFile(activeProfileId);
     fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
