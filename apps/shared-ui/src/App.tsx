@@ -31,8 +31,8 @@ declare global {
       readDiagnostics?: () => Promise<string>;
       clearDiagnostics?: () => Promise<boolean>;
       listProfiles?: () => Promise<{ activeProfileId: string; profiles: BrowserProfile[] } | null>;
-      readSecureProfileData?: () => Promise<{ available: boolean; backend?: string; data: { customers: Customer[]; orders: ServiceOrder[] } | null; error?: string }>;
-      writeSecureProfileData?: (data: { customers: Customer[]; orders: ServiceOrder[] }) => Promise<boolean>;
+      readSecureProfileData?: () => Promise<{ available: boolean; backend?: string; data: { customers: Customer[]; orders: ServiceOrder[]; groups?: BookmarkGroup[]; notices?: Notice[]; history?: HistoryEntry[]; downloads?: DownloadEntry[]; preferences?: { theme?: 'light'|'dark'; dashboardBackground?: string; dashboardWidgets?: Record<string, boolean>; dashboardNote?: string; dashboardTasks?: Array<{id:string;text:string;done:boolean}>; dashboardShortcuts?: Array<{id:string;title:string;url:string}> } | null; error?: string }>;
+      writeSecureProfileData?: (data: { customers: Customer[]; orders: ServiceOrder[]; groups?: BookmarkGroup[]; notices?: Notice[]; history?: HistoryEntry[]; downloads?: DownloadEntry[]; preferences?: { theme: 'light'|'dark'; dashboardBackground: string; dashboardWidgets: Record<string, boolean>; dashboardNote: string; dashboardTasks: Array<{id:string;text:string;done:boolean}>; dashboardShortcuts: Array<{id:string;title:string;url:string}> } }) => Promise<boolean>;
       createProfile?: (name: string) => Promise<BrowserProfile | null>;
       switchProfile?: (id: string) => Promise<{ activeProfileId: string; profiles: BrowserProfile[] } | null>;
       deleteProfile?: (id: string) => Promise<{ activeProfileId: string; profiles: BrowserProfile[] } | null>;
@@ -179,9 +179,9 @@ export default function App() {
   const [editingShortcutId, setEditingShortcutId] = useState<string | null>(null);
   const [shortcutTitle, setShortcutTitle] = useState('');
   const [shortcutUrl, setShortcutUrl] = useState('');
-  useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.dashboardBackground'), dashboardBackground); }, [dashboardBackground]);
-  useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.dashboardShortcuts'), JSON.stringify(dashboardShortcuts)); }, [dashboardShortcuts]);
-  useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.theme'), theme); }, [theme]);
+  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.dashboardBackground'), dashboardBackground); }, [secureDataEnabled, dashboardBackground]);
+  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.dashboardShortcuts'), JSON.stringify(dashboardShortcuts)); }, [secureDataEnabled, dashboardShortcuts]);
+  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.theme'), theme); }, [secureDataEnabled, theme]);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
 
@@ -253,11 +253,11 @@ export default function App() {
   const [orderStatus, setOrderStatus] = useState<ServiceOrder['status']>('new');
   const [orderSearch, setOrderSearch] = useState('');
 
-  useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.dashboardWidgets'), JSON.stringify(widgetVisibility)); }, [widgetVisibility]);
-  useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.dashboardNote'), dashboardNote); }, [dashboardNote]);
-  useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.dashboardTasks'), JSON.stringify(dailyTasks)); }, [dailyTasks]);
-  useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.bookmarkGroups'), JSON.stringify(groups)); }, [groups]);
-  useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.notices'), JSON.stringify(notices)); }, [notices]);
+  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.dashboardWidgets'), JSON.stringify(widgetVisibility)); }, [secureDataEnabled, widgetVisibility]);
+  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.dashboardNote'), dashboardNote); }, [secureDataEnabled, dashboardNote]);
+  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.dashboardTasks'), JSON.stringify(dailyTasks)); }, [secureDataEnabled, dailyTasks]);
+  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.bookmarkGroups'), JSON.stringify(groups)); }, [secureDataEnabled, groups]);
+  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.notices'), JSON.stringify(notices)); }, [secureDataEnabled, notices]);
 
 
   useEffect(() => {
@@ -274,6 +274,12 @@ export default function App() {
     setSecureDataReady(false);
     setSecureDataEnabled(false);
     let cancelled = false;
+    const legacyKeys = ['karsabt.customers','karsabt.orders','karsabt.bookmarkGroups','karsabt.notices','karsabt.history','karsabt.downloads','karsabt.dashboardWidgets','karsabt.dashboardNote','karsabt.dashboardTasks','karsabt.theme','karsabt.dashboardBackground','karsabt.dashboardShortcuts'];
+    const clearLegacy = () => legacyKeys.forEach(key => localStorage.removeItem(scopedStorageKey(key)));
+    const buildPayload = () => ({
+      customers, orders, groups, notices, history: history.slice(0, 1000), downloads: downloads.slice(0, 500),
+      preferences: { theme, dashboardBackground, dashboardWidgets: widgetVisibility, dashboardNote, dashboardTasks: dailyTasks, dashboardShortcuts }
+    });
     async function loadSensitiveProfileData() {
       const bridge = window.cafeBrowser;
       if (!bridge?.readSecureProfileData || !bridge?.writeSecureProfileData) {
@@ -290,26 +296,32 @@ export default function App() {
         }
         setSecureDataEnabled(true);
         if (result.data) {
-          setCustomers(result.data.customers);
-          setOrders(result.data.orders);
-          localStorage.removeItem(scopedStorageKey('karsabt.customers'));
-          localStorage.removeItem(scopedStorageKey('karsabt.orders'));
-          setSecureDataMessage('اطلاعات مشتریان و سفارش‌ها با رمزنگاری سیستم‌عامل ذخیره می‌شوند.');
+          const saved = result.data;
+          setCustomers(saved.customers); setOrders(saved.orders);
+          if (Array.isArray(saved.groups)) setGroups(saved.groups);
+          if (Array.isArray(saved.notices)) setNotices(saved.notices);
+          if (Array.isArray(saved.history)) setHistory(saved.history);
+          if (Array.isArray(saved.downloads)) setDownloads(saved.downloads);
+          if (saved.preferences) {
+            if (saved.preferences.theme === 'light' || saved.preferences.theme === 'dark') setTheme(saved.preferences.theme);
+            if (typeof saved.preferences.dashboardBackground === 'string') setDashboardBackground(saved.preferences.dashboardBackground);
+            if (saved.preferences.dashboardWidgets) setWidgetVisibility(saved.preferences.dashboardWidgets);
+            if (typeof saved.preferences.dashboardNote === 'string') setDashboardNote(saved.preferences.dashboardNote);
+            if (Array.isArray(saved.preferences.dashboardTasks)) setDailyTasks(saved.preferences.dashboardTasks);
+            if (Array.isArray(saved.preferences.dashboardShortcuts)) setDashboardShortcuts(saved.preferences.dashboardShortcuts);
+          }
+          clearLegacy();
+          setSecureDataMessage('اطلاعات کاری و تنظیمات این پروفایل با رمزنگاری بومی دستگاه نگهداری می‌شوند.');
         } else if (result.error) {
           setSecureDataMessage('خواندن اطلاعات رمزنگاری‌شده ناموفق بود؛ برای جلوگیری از بازنویسی، ذخیره‌سازی متوقف شد.');
           setSecureDataReady(true);
           return;
         } else {
-          const legacyCustomers = (() => { try { const value = JSON.parse(localStorage.getItem(scopedStorageKey('karsabt.customers')) || '[]'); return Array.isArray(value) ? value : []; } catch { return []; } })();
-          const legacyOrders = (() => { try { const value = JSON.parse(localStorage.getItem(scopedStorageKey('karsabt.orders')) || '[]'); return Array.isArray(value) ? value : []; } catch { return []; } })();
-          setCustomers(legacyCustomers);
-          setOrders(legacyOrders);
-          const migrated = await bridge.writeSecureProfileData({ customers: legacyCustomers, orders: legacyOrders });
+          const migrated = await bridge.writeSecureProfileData(buildPayload());
           if (cancelled) return;
           if (migrated) {
-            localStorage.removeItem(scopedStorageKey('karsabt.customers'));
-            localStorage.removeItem(scopedStorageKey('karsabt.orders'));
-            setSecureDataMessage('اطلاعات قبلی به مخزن رمزنگاری‌شده سیستم‌عامل منتقل شدند.');
+            clearLegacy();
+            setSecureDataMessage('اطلاعات قبلی پروفایل به مخزن رمزنگاری‌شده منتقل شدند.');
           } else {
             setSecureDataEnabled(false);
             setSecureDataMessage('انتقال امن اطلاعات انجام نشد؛ نسخه قبلی حفظ شده است.');
@@ -331,13 +343,17 @@ export default function App() {
   useEffect(() => {
     if (!secureDataReady || !secureDataEnabled || profileLocked || !window.cafeBrowser?.writeSecureProfileData) return;
     let cancelled = false;
+    const payload = {
+      customers, orders, groups, notices, history: history.slice(0, 1000), downloads: downloads.slice(0, 500),
+      preferences: { theme, dashboardBackground, dashboardWidgets: widgetVisibility, dashboardNote, dashboardTasks: dailyTasks, dashboardShortcuts }
+    };
     const timer = window.setTimeout(() => {
-      void window.cafeBrowser!.writeSecureProfileData!({ customers, orders }).then(saved => {
+      void window.cafeBrowser!.writeSecureProfileData!(payload).then(saved => {
         if (!cancelled && !saved) setSecureDataMessage('ذخیره‌سازی رمزنگاری‌شده ناموفق بود؛ تغییرات اخیر ممکن است ذخیره نشده باشند.');
       }).catch(() => { if (!cancelled) setSecureDataMessage('ارتباط با مخزن امن قطع شد.'); });
     }, 250);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [customers, orders, secureDataReady, secureDataEnabled, profileLocked, activeProfileId]);
+  }, [customers, orders, groups, notices, history, downloads, theme, dashboardBackground, widgetVisibility, dashboardNote, dailyTasks, dashboardShortcuts, secureDataReady, secureDataEnabled, profileLocked, activeProfileId]);
 
   useEffect(() => {
     const checkReminders = () => {
@@ -359,8 +375,8 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, []);
 
-  useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.history'), JSON.stringify(history.slice(0, 1000))); }, [history]);
-  useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.downloads'), JSON.stringify(downloads.slice(0, 500))); }, [downloads]);
+  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.history'), JSON.stringify(history.slice(0, 1000))); }, [secureDataEnabled, history]);
+  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.downloads'), JSON.stringify(downloads.slice(0, 500))); }, [secureDataEnabled, downloads]);
   useEffect(() => {
     const persistentTabs = tabs.filter(tab => !tab.isPrivate).slice(0, 20);
     try {
