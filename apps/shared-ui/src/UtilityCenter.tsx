@@ -8,7 +8,7 @@ type PdfMode = 'merge' | 'split' | 'rotate' | 'optimize';
 
 function parsePageRange(value: string, pageCount: number): number[] {
   const indexes = new Set<number>();
-  const normalized = value.replace(/[۰-۹]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit))).replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)));
+  const normalized = value.replace(/[۰-۹]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit))).replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit))).replace(/[،؛]/g, ',');
   for (const raw of normalized.split(',')) {
     const part = raw.trim();
     if (!part) continue;
