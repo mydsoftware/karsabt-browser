@@ -9,7 +9,7 @@ import {
   Wifi, CircleAlert, Pin, FolderPlus, SlidersHorizontal, Moon, Sun
 } from 'lucide-react';
 
-type Tab = { id: number; title: string; url: string; isPrivate?: boolean };
+type Tab = { id: number; title: string; url: string; isPrivate?: boolean; pinned?: boolean; group?: string };
 type BrowserProfile = { id: string; name: string; createdAt: string; slot?: number };
 type ProfileTabInfo = { id: number; title: string; url: string };
 type ProfileTabsSnapshot = { slot: number; tabs: ProfileTabInfo[]; activeTabId: number; updatedAt?: number };
@@ -83,7 +83,7 @@ function readStoredTabs(): Tab[] {
       const id = Number(tab.id);
       const url = typeof tab.url === 'string' && (tab.url.startsWith('https://') || tab.url.startsWith('http://')) ? tab.url : '';
       if (!Number.isSafeInteger(id) || id < 1 || tab.isPrivate === true) return [];
-      return [{ id, title: typeof tab.title === 'string' ? tab.title.slice(0, 160) : 'تب بازیابی‌شده', url }];
+      return [{ id, title: typeof tab.title === 'string' ? tab.title.slice(0, 160) : 'تب بازیابی‌شده', url, pinned: tab.pinned === true, group: typeof tab.group === 'string' ? tab.group.slice(0, 32) : '' }];
     });
     return restored.length ? restored : [{ id: 1, title: 'صفحه اصلی', url: '' }];
   } catch {
@@ -288,6 +288,9 @@ export default function App() {
   const [backupMessage, setBackupMessage] = useState('');
   const [updateState, setUpdateState] = useState<{status:string;version:string;currentVersion:string;supported:boolean;message:string;percent:number}>({status:'idle',version:'',currentVersion:'',supported:false,message:'برای بررسی نسخه جدید اقدام کنید.',percent:0});
   const [tabs, setTabs] = useState<Tab[]>(readStoredTabs);
+  const [closedTabs, setClosedTabs] = useState<Array<{title:string;url:string;group?:string}>>(() => {
+    try { const raw = localStorage.getItem(scopedStorageKey('karsabt.closedTabs')); const parsed = raw ? JSON.parse(raw) : []; return Array.isArray(parsed) ? parsed.filter((item:any) => item && typeof item.title === 'string' && typeof item.url === 'string' && (!item.url || /^https?:/i.test(item.url))).slice(0,20) : []; } catch { return []; }
+  });
   const [active, setActive] = useState(() => {
     const saved = Number(localStorage.getItem(scopedStorageKey('karsabt.activeTab')));
     const restored = readStoredTabs();
@@ -493,6 +496,7 @@ export default function App() {
 
   useEffect(() => { if (secureDataEnabled || secureDataProfileId !== activeProfileId) return; localStorage.setItem(scopedStorageKey('karsabt.history'), JSON.stringify(history.slice(0, 1000))); }, [secureDataEnabled, secureDataProfileId, activeProfileId, history]);
   useEffect(() => { if (secureDataEnabled || secureDataProfileId !== activeProfileId) return; localStorage.setItem(scopedStorageKey('karsabt.downloads'), JSON.stringify(downloads.slice(0, 500))); }, [secureDataEnabled, secureDataProfileId, activeProfileId, downloads]);
+  useEffect(() => { if (!profileReady || !secureDataReady || secureDataProfileId !== activeProfileId) return; try { localStorage.setItem(scopedStorageKey('karsabt.closedTabs'), JSON.stringify(closedTabs.slice(0,20))); } catch { /* best-effort recovery */ } }, [closedTabs, profileReady, secureDataReady, secureDataProfileId, activeProfileId]);
   useEffect(() => {
     if (!profileReady || !secureDataReady || secureDataProfileId !== activeProfileId) return;
     const persistentTabs = tabs.filter(tab => !tab.isPrivate).slice(0, 20);
@@ -1060,11 +1064,14 @@ export default function App() {
   }
 
   function closeTab(id: number) {
+    const closing = tabs.find(tab => tab.id === id);
+    if (!closing) return;
+    if (closing.pinned && !window.confirm('این تب سنجاق شده است. آیا از بستن آن مطمئن هستید؟')) return;
+    if (!closing.isPrivate) setClosedTabs(old => [{ title: closing.title, url: closing.url, group: closing.group }, ...old.filter(item => item.url !== closing.url)].slice(0,20));
     if (tabs.length === 1) {
-      const onlyTab = tabs[0];
-      if (!onlyTab.isPrivate) return;
+      if (!closing.isPrivate) return;
       void window.cafeBrowser?.closeTab(id);
-      const replacementId = id + 1;
+      const replacementId = Math.max(...tabs.map(tab => tab.id)) + 1;
       void window.cafeBrowser?.createTab(replacementId, false);
       setTabs([{ id: replacementId, title: 'صفحه اصلی', url: '' }]);
       setActive(replacementId); setUrl(''); setSection('home');
@@ -1074,12 +1081,37 @@ export default function App() {
     setTabs(next);
     void window.cafeBrowser?.closeTab(id);
     if (active === id) {
-      const replacement = next[0];
+      const replacement = next.find(tab => tab.pinned) || next[0];
       setActive(replacement.id); setUrl(replacement.url);
       void window.cafeBrowser?.activateTab(replacement.id);
       if (replacement.url) void navigate(replacement.url, replacement.id);
       else goHome();
     }
+  }
+
+  function toggleTabPinned(id: number) {
+    setTabs(old => old.map(tab => tab.id === id ? { ...tab, pinned: !tab.pinned } : tab));
+  }
+
+  function setTabGroup(id: number) {
+    const tab = tabs.find(item => item.id === id);
+    if (!tab || tab.isPrivate) return;
+    const value = window.prompt('نام گروه تب را وارد کنید (برای حذف گروه خالی بگذارید):', tab.group || '');
+    if (value === null) return;
+    const group = value.trim().slice(0,32);
+    setTabs(old => old.map(item => item.id === id ? { ...item, group: group || undefined } : item));
+  }
+
+  function restoreClosedTab(item: {title:string;url:string;group?:string}) {
+    const id = Math.max(0, ...tabs.map(tab => tab.id)) + 1;
+    const restored: Tab = { id, title: item.title || 'تب بازیابی‌شده', url: item.url, ...(item.group ? { group: item.group } : {}) };
+    setTabs(old => [...old, restored]);
+    setClosedTabs(old => old.filter(entry => !(entry.url === item.url && entry.title === item.title)));
+    setActive(id); setUrl(item.url); setSection(item.url ? 'browser' : 'home');
+    void window.cafeBrowser?.createTab(id, false);
+    if (item.url) void window.cafeBrowser?.navigate(item.url, id);
+    void window.cafeBrowser?.activateTab(id);
+    void window.cafeBrowser?.showBrowser(Boolean(item.url), id);
   }
 
   function exportBookmarks() {
@@ -1242,12 +1274,17 @@ export default function App() {
       <div className="brand"><div className="brand-mark">ک</div><div><b>Karsabt Browser</b><small>مرورگر تخصصی کافی‌نت</small></div></div>
       <button className="profile-add theme-toggle" type="button" onClick={() => setTheme(value => value === 'dark' ? 'light' : 'dark')} title={theme === 'dark' ? 'فعال‌کردن حالت روشن' : 'فعال‌کردن حالت تاریک'} aria-label={theme === 'dark' ? 'حالت روشن' : 'حالت تاریک'}>{theme === 'dark' ? <Sun size={15}/> : <Moon size={15}/>}</button><div className="profile-controls">{profiles.length > 0 && <select aria-label="پروفایل فعال" value={activeProfileId} onChange={e => void changeProfile(e.target.value)}>{profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select>}{profiles.length > 0 && window.cafeBrowser?.deleteProfile && <button className="profile-add" onClick={() => void removeProfile()} title="حذف پروفایل فعال"><Trash2 size={14}/></button>}<button className="profile-add" onClick={() => { nav('profile-tabs'); void refreshProfileTabs(); }} title="مدیریت تب‌های پروفایل"><Grid2X2 size={14}/></button><button className="profile-add" onClick={() => { if (profileHasPassword) { setSecureDataReady(false); setProfileLocked(true); } else void configureProfilePassword(); }} title={profileHasPassword ? 'قفل‌کردن فوری پروفایل' : 'تنظیم رمز پروفایل'} aria-label="قفل پروفایل"><ShieldCheck size={14}/></button><button className="profile-add" onClick={() => void changeProfile(activeProfileId)} title="بازکردن پروفایل فعال"><ExternalLink size={14}/></button><button className="profile-add" onClick={() => void addProfile()} title="پروفایل جدید"><Plus size={14}/></button></div>
       <div className="tabs">
-        {tabs.map(t => <button key={t.id} className={`tab ${active === t.id ? 'selected' : ''}`} onClick={() => {
-          setActive(t.id); setUrl(t.url); void window.cafeBrowser?.activateTab(t.id); if (t.url) void navigate(t.url, t.id); else { void window.cafeBrowser?.showBrowser(false, t.id); setSection('home'); }
-        }}>
-          {t.isPrivate ? '◉ ' : ''}{t.title.length > 22 ? t.title.slice(0, 22) + '…' : t.title}
-          <span role="button" aria-label="بستن تب" onClick={e => { e.stopPropagation(); closeTab(t.id); }}>×</span>
-        </button>)}
+        {[...tabs].sort((a,b) => Number(Boolean(b.pinned))-Number(Boolean(a.pinned))).map(t => <div key={t.id} className={`tab-wrap ${t.pinned ? 'is-pinned' : ''}`}>
+          <button className={`tab ${active === t.id ? 'selected' : ''}`} onContextMenu={e => { e.preventDefault(); setTabGroup(t.id); }} title={t.group ? `گروه: ${t.group} | راست‌کلیک برای تغییر گروه` : 'راست‌کلیک برای افزودن به گروه'} onClick={() => {
+            setActive(t.id); setUrl(t.url); void window.cafeBrowser?.activateTab(t.id); if (t.url) void navigate(t.url, t.id); else { void window.cafeBrowser?.showBrowser(false, t.id); setSection('home'); }
+          }}>
+            {t.isPrivate ? '◉ ' : ''}{t.pinned ? '📌 ' : ''}{t.title.length > 19 ? t.title.slice(0, 19) + '…' : t.title}
+            {t.group && <small className="tab-group-label">{t.group}</small>}
+            <span role="button" aria-label="بستن تب" onClick={e => { e.stopPropagation(); closeTab(t.id); }}>×</span>
+          </button>
+          {!t.isPrivate && <button className={`tab-pin ${t.pinned ? 'active' : ''}`} title={t.pinned ? 'برداشتن سنجاق' : 'سنجاق‌کردن تب'} aria-label={t.pinned ? 'برداشتن سنجاق' : 'سنجاق‌کردن تب'} onClick={() => toggleTabPinned(t.id)}><Pin size={11}/></button>}
+        </div>)}
+        {closedTabs.length > 0 && <div className="closed-tabs-menu"><button className="icon-btn" title="بازیابی تب بسته‌شده" aria-label="بازیابی تب بسته‌شده" onClick={() => restoreClosedTab(closedTabs[0])}><History size={15}/></button><div className="closed-tabs-list">{closedTabs.slice(0,10).map((item,index)=><button key={index} onClick={() => restoreClosedTab(item)}><span>{item.title}</span><small>{item.url || 'صفحه اصلی'}</small></button>)}</div></div>}
         {(window.cafeBrowser?.listProfiles || window.cafeBrowser?.openPrivateBrowser) && <button className="icon-btn private-tab-add" onClick={addPrivateTab} aria-label="تب ناشناس جدید" title="تب ناشناس جدید"><EyeOff size={16}/></button>}
         <button className="icon-btn" onClick={addTab} aria-label="تب جدید" title="تب جدید"><Plus size={17}/></button>
       </div>
