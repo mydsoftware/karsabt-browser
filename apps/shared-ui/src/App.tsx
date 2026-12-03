@@ -465,10 +465,16 @@ export default function App() {
   function exportWorkspaceBackup() {
     const backup = {
       product: 'Karsabt Browser',
-      schemaVersion: 1,
+      schemaVersion: 2,
       exportedAt: new Date().toISOString(),
       profileId: activeProfileId,
-      data: { groups, notices, history, customers, orders }
+      data: {
+        groups, notices, history, customers, orders,
+        preferences: {
+          theme, dashboardBackground, dashboardWidgets: widgetVisibility,
+          dashboardNote, dashboardTasks: dailyTasks, dashboardShortcuts
+        }
+      }
     };
     const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json;charset=utf-8' });
     const href = URL.createObjectURL(blob);
@@ -484,7 +490,7 @@ export default function App() {
     try {
       const backup = JSON.parse(await file.text());
       const data = backup?.data;
-      if (backup?.product !== 'Karsabt Browser' || backup?.schemaVersion !== 1 || !data ||
+      if (backup?.product !== 'Karsabt Browser' || ![1, 2].includes(backup?.schemaVersion) || !data ||
           !Array.isArray(data.groups) || !Array.isArray(data.notices) || !Array.isArray(data.history) ||
           !Array.isArray(data.customers) || !Array.isArray(data.orders)) {
         throw new Error('ساختار یا نسخه فایل پشتیبان معتبر نیست.');
@@ -537,10 +543,28 @@ export default function App() {
         amount: o.amount, status: ['new', 'in-progress', 'done', 'cancelled'].includes(o.status) ? o.status : 'new',
         createdAt: typeof o.createdAt === 'string' ? o.createdAt : new Date().toISOString()
       }));
-      if (!window.confirm('اطلاعات فعلی این پروفایل با اطلاعات فایل پشتیبان جایگزین شود؟ این عملیات قابل بازگشت نیست.')) return;
+      const preferences = data.preferences && typeof data.preferences === 'object' ? data.preferences : {};
+      const validTheme = preferences.theme === 'dark' ? 'dark' : 'light';
+      const validBackground = ['ocean','sunset','forest','midnight','graphite'].includes(preferences.dashboardBackground) ? preferences.dashboardBackground : 'ocean';
+      const rawWidgets = preferences.dashboardWidgets && typeof preferences.dashboardWidgets === 'object' ? preferences.dashboardWidgets : {};
+      const validWidgets = {
+        notes: rawWidgets.notes !== false,
+        tasks: rawWidgets.tasks !== false,
+        calendar: rawWidgets.calendar !== false
+      };
+      const validTasks = Array.isArray(preferences.dashboardTasks)
+        ? preferences.dashboardTasks.filter((task: any) => task && typeof task.id === 'string' && typeof task.text === 'string').slice(0, 100).map((task: any) => ({ id: task.id.slice(0,100), text: task.text.slice(0,500), done: task.done === true }))
+        : [];
+      const validShortcuts = Array.isArray(preferences.dashboardShortcuts)
+        ? preferences.dashboardShortcuts.filter((item: any) => item && typeof item.id === 'string' && typeof item.title === 'string' && typeof item.url === 'string' && /^https?:\\/\\//i.test(item.url)).slice(0,12).map((item: any) => ({ id: item.id.slice(0,100), title: item.title.slice(0,60), url: item.url.slice(0,2048) }))
+        : [];
+      const validNote = typeof preferences.dashboardNote === 'string' ? preferences.dashboardNote.slice(0,10000) : '';
+      if (!window.confirm('اطلاعات میزکار و تنظیمات فعلی این پروفایل با فایل پشتیبان جایگزین شود؟ این عملیات قابل بازگشت نیست.')) return;
       setGroups(validGroups); setNotices(validNotices); setHistory(validHistory);
       setCustomers(validCustomers); setOrders(validOrders);
-      setBackupMessage('بازیابی انجام شد؛ ' + validCustomers.length + ' مشتری و ' + validOrders.length + ' سفارش وارد شد.');
+      setTheme(validTheme); setDashboardBackground(validBackground); setWidgetVisibility(validWidgets);
+      setDashboardNote(validNote); setDailyTasks(validTasks); setDashboardShortcuts(validShortcuts);
+      setBackupMessage('بازیابی کامل شد؛ ' + validCustomers.length + ' مشتری، ' + validOrders.length + ' سفارش و تنظیمات صفحه اصلی بازیابی شدند.');
     } catch (error) {
       setBackupMessage(error instanceof Error ? error.message : 'خواندن فایل پشتیبان ناموفق بود.');
     }
@@ -1040,7 +1064,7 @@ export default function App() {
           <section className="manage-group">
             <div className="manage-group-head"><div className="group-icon"><FileText size={18}/></div><b>پشتیبان اطلاعات میزکار</b></div>
             <div style={{padding:'14px'}}>
-              <p>از بوکمارک‌ها، یادآورها، تاریخچه، مشتریان و سفارش‌ها یک نسخه JSON تهیه می‌کند. این فایل رمزنگاری نشده است؛ آن را در اختیار دیگران قرار ندهید.</p>
+              <p>از اطلاعات کاری و تنظیمات همین پروفایل شامل بوکمارک‌ها، یادآورها، تاریخچه، مشتریان، سفارش‌ها، تم، ابزارک‌ها، یادداشت‌ها، کارهای روزانه و میانبرهای شخصی نسخه JSON تهیه می‌کند. فایل رمزنگاری نشده است؛ آن را محرمانه نگه دارید.</p>
               <button className="outline-btn" onClick={exportWorkspaceBackup}><Download size={16}/> دریافت نسخه پشتیبان</button>
               <input id="workspace-backup-import" type="file" accept="application/json,.json" style={{display:'none'}} onChange={e => { const file = e.currentTarget.files?.[0]; if (file) void importWorkspaceBackup(file); e.currentTarget.value = ''; }} />
               <button className="outline-btn" style={{marginInlineStart:8}} onClick={() => document.getElementById('workspace-backup-import')?.click()}>بازیابی نسخه پشتیبان</button>
