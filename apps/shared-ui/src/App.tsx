@@ -634,35 +634,94 @@ export default function App() {
     setOrders(old => old.map(order => order.id === id ? { ...order, status } : order));
   }
 
-  function exportWorkspaceBackup() {
-    const backup = {
-      product: 'Karsabt Browser',
-      schemaVersion: 2,
-      exportedAt: new Date().toISOString(),
-      profileId: activeProfileId,
-      data: {
-        groups, notices, history, customers, orders,
-        preferences: {
-          theme, dashboardBackground, dashboardWidgets: widgetVisibility,
-          dashboardNote, dashboardTasks: dailyTasks, dashboardShortcuts
+  function backupBase64(bytes: Uint8Array) {
+    let binary = '';
+    for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+    }
+    return btoa(binary);
+  }
+
+  function backupFromBase64(value: string) {
+    const binary = atob(value);
+    return Uint8Array.from(binary, char => char.charCodeAt(0));
+  }
+
+  async function backupKeyFromPassword(password: string, salt: Uint8Array) {
+    const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt, iterations: 310000, hash: 'SHA-256' },
+      material, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']
+    );
+  }
+
+  async function exportWorkspaceBackup() {
+    const password = window.prompt('برای ساخت فایل پشتیبان رمزنگاری‌شده، یک رمز قوی وارد کنید (حداقل ۱۰ نویسه):');
+    if (password === null) return;
+    if (password.length < 10) { setBackupMessage('رمز پشتیبان باید حداقل ۱۰ نویسه باشد.'); return; }
+    const confirmation = window.prompt('رمز پشتیبان را دوباره وارد کنید:');
+    if (confirmation !== password) { setBackupMessage('تکرار رمز مطابقت ندارد.'); return; }
+    try {
+      const backup = {
+        product: 'Karsabt Browser',
+        schemaVersion: 3,
+        exportedAt: new Date().toISOString(),
+        profileId: activeProfileId,
+        data: {
+          groups, notices, history, customers, orders,
+          downloads: (() => { try { const raw = localStorage.getItem(scopedStorageKey('karsabt.downloads')); return raw ? JSON.parse(raw) : []; } catch { return []; } })(),
+          preferences: {
+            theme, dashboardBackground, dashboardWidgets: widgetVisibility,
+            dashboardNote, dashboardTasks: dailyTasks, dashboardShortcuts
+          }
         }
-      }
-    };
-    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json;charset=utf-8' });
-    const href = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = href;
-    link.download = 'karsabt-workspace-backup.json';
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(href), 1000);
+      };
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const key = await backupKeyFromPassword(password, salt);
+      const plaintext = new TextEncoder().encode(JSON.stringify(backup));
+      const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plaintext);
+      const envelope = {
+        format: 'karsabt-encrypted-backup',
+        version: 1,
+        cipher: 'AES-256-GCM',
+        kdf: 'PBKDF2-SHA256',
+        iterations: 310000,
+        salt: backupBase64(salt),
+        iv: backupBase64(iv),
+        ciphertext: backupBase64(new Uint8Array(encrypted))
+      };
+      const blob = new Blob([JSON.stringify(envelope)], { type: 'application/vnd.karsabt.encrypted-backup+json' });
+      const href = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = href;
+      link.download = 'karsabt-encrypted-backup.kbackup';
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(href), 1000);
+      setBackupMessage('فایل پشتیبان رمزنگاری‌شده ساخته شد. برای بازیابی روی دستگاه دیگر، همین فایل و رمز آن را نگه دارید.');
+    } catch {
+      setBackupMessage('ساخت فایل پشتیبان رمزنگاری‌شده ناموفق بود.');
+    }
   }
 
   async function importWorkspaceBackup(file: File) {
-    if (file.size > 10 * 1024 * 1024) { setBackupMessage('حجم فایل پشتیبان نباید بیشتر از ۱۰ مگابایت باشد.'); return; }
+    if (file.size > 30 * 1024 * 1024) { setBackupMessage('حجم فایل پشتیبان نباید بیشتر از ۳۰ مگابایت باشد.'); return; }
     try {
-      const backup = JSON.parse(await file.text());
+      let backup = JSON.parse(await file.text());
+      if (backup?.format === 'karsabt-encrypted-backup') {
+        if (backup.version !== 1 || backup.cipher !== 'AES-256-GCM' || backup.kdf !== 'PBKDF2-SHA256' ||
+            backup.iterations !== 310000 || typeof backup.salt !== 'string' || typeof backup.iv !== 'string' ||
+            typeof backup.ciphertext !== 'string') throw new Error('ساختار فایل رمزنگاری‌شده معتبر نیست.');
+        const password = window.prompt('رمز فایل پشتیبان را وارد کنید:');
+        if (password === null) return;
+        const key = await backupKeyFromPassword(password, backupFromBase64(backup.salt));
+        const plaintext = await crypto.subtle.decrypt(
+          { name: 'AES-GCM', iv: backupFromBase64(backup.iv) }, key, backupFromBase64(backup.ciphertext)
+        );
+        backup = JSON.parse(new TextDecoder().decode(plaintext));
+      }
       const data = backup?.data;
-      if (backup?.product !== 'Karsabt Browser' || ![1, 2].includes(backup?.schemaVersion) || !data ||
+      if (backup?.product !== 'Karsabt Browser' || ![1, 2, 3].includes(backup?.schemaVersion) || !data ||
           !Array.isArray(data.groups) || !Array.isArray(data.notices) || !Array.isArray(data.history) ||
           !Array.isArray(data.customers) || !Array.isArray(data.orders)) {
         throw new Error('ساختار یا نسخه فایل پشتیبان معتبر نیست.');
@@ -670,6 +729,8 @@ export default function App() {
       if ([data.groups.length, data.notices.length, data.history.length, data.customers.length, data.orders.length].some(n => n > 5000)) {
         throw new Error('تعداد رکوردهای فایل از حد مجاز بیشتر است.');
       }
+      if (data.downloads !== undefined && !Array.isArray(data.downloads)) throw new Error('ساختار فهرست دانلودها معتبر نیست.');
+      const validDownloads = Array.isArray(data.downloads) ? data.downloads.filter((item: any) => item && typeof item === 'object').slice(0, 5000) : [];
       const validGroups: BookmarkGroup[] = data.groups.filter((g: any) =>
         g && typeof g.id === 'string' && typeof g.title === 'string' && Array.isArray(g.items)
       ).slice(0, 100).map((g: any) => ({
@@ -732,6 +793,7 @@ export default function App() {
         : [];
       const validNote = typeof preferences.dashboardNote === 'string' ? preferences.dashboardNote.slice(0,10000) : '';
       if (!window.confirm('اطلاعات میزکار و تنظیمات فعلی این پروفایل با فایل پشتیبان جایگزین شود؟ این عملیات قابل بازگشت نیست.')) return;
+      if (data.downloads !== undefined) localStorage.setItem(scopedStorageKey('karsabt.downloads'), JSON.stringify(validDownloads));
       setGroups(validGroups); setNotices(validNotices); setHistory(validHistory);
       setCustomers(validCustomers); setOrders(validOrders);
       setTheme(validTheme); setDashboardBackground(validBackground); setWidgetVisibility(validWidgets);
