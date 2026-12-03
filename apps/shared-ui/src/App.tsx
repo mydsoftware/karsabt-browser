@@ -150,6 +150,20 @@ const defaultGroups: BookmarkGroup[] = [
     { id: 'timeir', title: 'تقویم رسمی Time.ir', url: 'https://www.time.ir', description: 'تاریخ شمسی، مناسبت‌ها و تعطیلات', pinned: true }
   ]}
 ];
+
+function mergeDefaultGroups(savedGroups: BookmarkGroup[]): BookmarkGroup[] {
+  if (!Array.isArray(savedGroups)) return defaultGroups;
+  const merged = savedGroups.map(group => {
+    const defaults = defaultGroups.find(item => item.id === group.id);
+    if (!defaults || !Array.isArray(group.items)) return group;
+    const known = new Set(group.items.map(item => item.id));
+    return { ...group, items: [...group.items, ...defaults.items.filter(item => !known.has(item.id))] };
+  });
+  const knownGroups = new Set(merged.map(group => group.id));
+  for (const group of defaultGroups) if (!knownGroups.has(group.id)) merged.push(group);
+  return merged;
+}
+
 const iconFor = (name: string) => {
   const props = { size: 18, strokeWidth: 1.8 };
   switch (name) {
@@ -172,14 +186,7 @@ function readStoredGroups(): BookmarkGroup[] {
     if (!Array.isArray(saved)) return defaultGroups;
     const versionKey = scopedStorageKey('karsabt.catalogVersion');
     if (localStorage.getItem(versionKey) !== '2') {
-      const merged = saved.map(group => {
-        const defaults = defaultGroups.find(item => item.id === group.id);
-        if (!defaults || !Array.isArray(group.items)) return group;
-        const known = new Set(group.items.map(item => item.id));
-        return { ...group, items: [...group.items, ...defaults.items.filter(item => !known.has(item.id))] };
-      });
-      const knownGroups = new Set(merged.map(group => group.id));
-      for (const group of defaultGroups) if (!knownGroups.has(group.id)) merged.push(group);
+      const merged = mergeDefaultGroups(saved);
       localStorage.setItem(storageKey, JSON.stringify(merged));
       localStorage.setItem(versionKey, '2');
       return merged;
@@ -403,7 +410,7 @@ export default function App() {
           const normalized = {
             customers: Array.isArray(saved.customers) ? saved.customers : [],
             orders: Array.isArray(saved.orders) ? saved.orders : [],
-            groups: Array.isArray(saved.groups) ? saved.groups : [],
+            groups: mergeDefaultGroups(Array.isArray(saved.groups) ? saved.groups : []),
             notices: Array.isArray(saved.notices) ? saved.notices : [],
             history: Array.isArray(saved.history) ? saved.history : [],
             downloads: Array.isArray(saved.downloads) ? saved.downloads : [],
