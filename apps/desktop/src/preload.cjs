@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('cafeBrowser', Object.freeze({
   readDiagnostics: () => ipcRenderer.invoke('browser:diagnostics-read'),
   clearDiagnostics: () => ipcRenderer.invoke('browser:diagnostics-clear'),
   listProfiles: () => ipcRenderer.invoke('browser:profiles-list'),
+  readSecureProfileData: () => ipcRenderer.invoke('browser:secure-data-read'),
+  writeSecureProfileData: (data) => ipcRenderer.invoke('browser:secure-data-write', data),
   createProfile: (name) => ipcRenderer.invoke('browser:profiles-create', String(name)),
   switchProfile: (id) => ipcRenderer.invoke('browser:profiles-switch', String(id)),
   createTab: (id, isPrivate = false) => ipcRenderer.invoke('browser:tab-create', String(id), Boolean(isPrivate)),
