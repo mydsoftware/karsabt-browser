@@ -772,9 +772,10 @@ export default function App() {
     try {
       const backup = {
         product: 'Karsabt Browser',
-        schemaVersion: 3,
+        schemaVersion: 4,
         exportedAt: new Date().toISOString(),
         profileId: activeProfileId,
+        profileName: profiles.find(profile => profile.id === activeProfileId)?.name || 'پروفایل فعلی',
         data: {
           groups, notices, history, customers, orders,
           downloads,
