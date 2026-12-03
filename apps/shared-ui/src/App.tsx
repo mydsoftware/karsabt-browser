@@ -31,7 +31,7 @@ declare global {
       readDiagnostics?: () => Promise<string>;
       clearDiagnostics?: () => Promise<boolean>;
       listProfiles?: () => Promise<{ activeProfileId: string; profiles: BrowserProfile[] } | null>;
-      readSecureProfileData?: () => Promise<{ available: boolean; backend?: string; data: { customers: Customer[]; orders: ServiceOrder[]; groups?: BookmarkGroup[]; notices?: Notice[]; history?: HistoryEntry[]; downloads?: DownloadEntry[]; preferences?: { theme?: 'light'|'dark'; dashboardBackground?: string; dashboardWidgets?: Record<string, boolean>; dashboardNote?: string; dashboardTasks?: Array<{id:string;text:string;done:boolean}>; dashboardShortcuts?: Array<{id:string;title:string;url:string}> } | null; error?: string }>;
+      readSecureProfileData?: () => Promise<{ available: boolean; backend?: string; data: { customers: Customer[]; orders: ServiceOrder[]; groups?: BookmarkGroup[]; notices?: Notice[]; history?: HistoryEntry[]; downloads?: DownloadEntry[]; preferences?: { theme?: 'light'|'dark'; dashboardBackground?: string; dashboardWidgets?: Record<string, boolean>; dashboardNote?: string; dashboardTasks?: Array<{id:string;text:string;done:boolean}>; dashboardShortcuts?: Array<{id:string;title:string;url:string}> } } | null; error?: string }>;
       writeSecureProfileData?: (data: { customers: Customer[]; orders: ServiceOrder[]; groups?: BookmarkGroup[]; notices?: Notice[]; history?: HistoryEntry[]; downloads?: DownloadEntry[]; preferences?: { theme: 'light'|'dark'; dashboardBackground: string; dashboardWidgets: Record<string, boolean>; dashboardNote: string; dashboardTasks: Array<{id:string;text:string;done:boolean}>; dashboardShortcuts: Array<{id:string;title:string;url:string}> } }) => Promise<boolean>;
       createProfile?: (name: string) => Promise<BrowserProfile | null>;
       switchProfile?: (id: string) => Promise<{ activeProfileId: string; profiles: BrowserProfile[] } | null>;
@@ -59,8 +59,10 @@ const profileLockKey = (profileId: string) => 'karsabt.profileLock.' + profileId
 const toBase64 = (bytes: Uint8Array) => btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(''));
 const fromBase64 = (value: string) => Uint8Array.from(atob(value), char => char.charCodeAt(0));
 async function deriveProfilePassword(password: string, salt: Uint8Array) {
+  const saltBuffer = new ArrayBuffer(salt.byteLength);
+  new Uint8Array(saltBuffer).set(salt);
   const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 210000, hash: 'SHA-256' }, material, 256);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: saltBuffer, iterations: 210000, hash: 'SHA-256' }, material, 256);
   return toBase64(new Uint8Array(bits));
 }
 
@@ -179,6 +181,9 @@ export default function App() {
   const [editingShortcutId, setEditingShortcutId] = useState<string | null>(null);
   const [shortcutTitle, setShortcutTitle] = useState('');
   const [shortcutUrl, setShortcutUrl] = useState('');
+  const [activeProfileId, setActiveProfileId] = useState(localStorage.getItem('karsabt.activeProfile') || 'default');
+  const [secureDataProfileId, setSecureDataProfileId] = useState('');
+  const [secureDataEnabled, setSecureDataEnabled] = useState(false);
   useEffect(() => { if (secureDataEnabled || secureDataProfileId !== activeProfileId) return; localStorage.setItem(scopedStorageKey('karsabt.dashboardBackground'), dashboardBackground); }, [secureDataEnabled, secureDataProfileId, activeProfileId, dashboardBackground]);
   useEffect(() => { if (secureDataEnabled || secureDataProfileId !== activeProfileId) return; localStorage.setItem(scopedStorageKey('karsabt.dashboardShortcuts'), JSON.stringify(dashboardShortcuts)); }, [secureDataEnabled, secureDataProfileId, activeProfileId, dashboardShortcuts]);
   useEffect(() => { if (secureDataEnabled || secureDataProfileId !== activeProfileId) return; localStorage.setItem(scopedStorageKey('karsabt.theme'), theme); }, [secureDataEnabled, secureDataProfileId, activeProfileId, theme]);
@@ -191,11 +196,8 @@ export default function App() {
   const [profiles, setProfiles] = useState<BrowserProfile[]>([]);
   const [profileTabs, setProfileTabs] = useState<ProfileTabsSnapshot | null>(null);
   const [profileTabsLoading, setProfileTabsLoading] = useState(false);
-  const [activeProfileId, setActiveProfileId] = useState(localStorage.getItem('karsabt.activeProfile') || 'default');
   const [profileReady, setProfileReady] = useState(false);
   const [secureDataReady, setSecureDataReady] = useState(false);
-  const [secureDataProfileId, setSecureDataProfileId] = useState('');
-  const [secureDataEnabled, setSecureDataEnabled] = useState(false);
   const [secureDataMessage, setSecureDataMessage] = useState('');
   const [profileLockReady, setProfileLockReady] = useState(false);
   const [profileLocked, setProfileLocked] = useState(false);
@@ -698,9 +700,11 @@ export default function App() {
   }
 
   async function backupKeyFromPassword(password: string, salt: Uint8Array) {
+    const saltBuffer = new ArrayBuffer(salt.byteLength);
+    new Uint8Array(saltBuffer).set(salt);
     const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
     return crypto.subtle.deriveKey(
-      { name: 'PBKDF2', salt, iterations: 310000, hash: 'SHA-256' },
+      { name: 'PBKDF2', salt: saltBuffer, iterations: 310000, hash: 'SHA-256' },
       material, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']
     );
   }
@@ -845,7 +849,7 @@ export default function App() {
         ? preferences.dashboardTasks.filter((task: any) => task && typeof task.id === 'string' && typeof task.text === 'string').slice(0, 100).map((task: any) => ({ id: task.id.slice(0,100), text: task.text.slice(0,500), done: task.done === true }))
         : [];
       const validShortcuts = Array.isArray(preferences.dashboardShortcuts)
-        ? preferences.dashboardShortcuts.filter((item: any) => item && typeof item.id === 'string' && typeof item.title === 'string' && typeof item.url === 'string' && /^https?:\\/\\//i.test(item.url)).slice(0,12).map((item: any) => ({ id: item.id.slice(0,100), title: item.title.slice(0,60), url: item.url.slice(0,2048) }))
+        ? preferences.dashboardShortcuts.filter((item: any) => item && typeof item.id === 'string' && typeof item.title === 'string' && typeof item.url === 'string' && (item.url.startsWith('https://') || item.url.startsWith('http://'))).slice(0,12).map((item: any) => ({ id: item.id.slice(0,100), title: item.title.slice(0,60), url: item.url.slice(0,2048) }))
         : [];
       const validNote = typeof preferences.dashboardNote === 'string' ? preferences.dashboardNote.slice(0,10000) : '';
       if (!window.confirm('اطلاعات میزکار و تنظیمات فعلی این پروفایل با فایل پشتیبان جایگزین شود؟ این عملیات قابل بازگشت نیست.')) return;
@@ -1083,7 +1087,7 @@ export default function App() {
     const title = shortcutTitle.trim().slice(0, 60);
     let target = shortcutUrl.trim();
     if (!title || !target) return;
-    if (!/^https?:\\/\\//i.test(target)) target = 'https://' + target;
+    if (!(target.startsWith('https://') || target.startsWith('http://'))) target = 'https://' + target;
     try {
       const parsed = new URL(target);
       if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('invalid protocol');
@@ -1421,5 +1425,5 @@ export default function App() {
       </main>
     </div>
     <footer><span><i className="online-dot"/>محیط کاری Karsabt</span><span>نسخه ۰.۲.۰ · فارسی</span></footer>
-  </div>;
+  </div>);
 }

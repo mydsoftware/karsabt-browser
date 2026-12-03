@@ -2,6 +2,7 @@ name: بررسی، ساخت و بسته‌بندی Karsabt Browser
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     tags: ['v*']
     paths: ['apps/shared-ui/**', 'apps/desktop/**', 'apps/android/**', 'packages/**', '.github/workflows/shared-ui.yml']
   pull_request:
@@ -22,6 +23,8 @@ jobs:
           node --check apps/desktop/src/main.cjs
           node --check apps/desktop/src/preload.cjs
           node --check apps/desktop/scripts/copy-ui.cjs
+      - name: آزمون یکپارچگی امنیت پروفایل و پشتیبان
+        run: node scripts/security-smoke.cjs
       - name: نصب وابستگی‌های رابط
         run: npm install
         working-directory: apps/shared-ui
