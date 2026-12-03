@@ -31,6 +31,8 @@ declare global {
       readDiagnostics?: () => Promise<string>;
       clearDiagnostics?: () => Promise<boolean>;
       listProfiles?: () => Promise<{ activeProfileId: string; profiles: BrowserProfile[] } | null>;
+      readSecureProfileData?: () => Promise<{ available: boolean; backend?: string; data: { customers: Customer[]; orders: ServiceOrder[] } | null; error?: string }>;
+      writeSecureProfileData?: (data: { customers: Customer[]; orders: ServiceOrder[] }) => Promise<boolean>;
       createProfile?: (name: string) => Promise<BrowserProfile | null>;
       switchProfile?: (id: string) => Promise<{ activeProfileId: string; profiles: BrowserProfile[] } | null>;
       deleteProfile?: (id: string) => Promise<{ activeProfileId: string; profiles: BrowserProfile[] } | null>;
@@ -185,6 +187,7 @@ export default function App() {
   
   if (!profileLockReady) return <div className="profile-lock-screen" dir="rtl"><div className="profile-lock-card"><ShieldCheck size={34}/><h2>در حال بررسی پروفایل…</h2></div></div>;
   if (profileLocked) return <div className="profile-lock-screen" dir="rtl"><form className="profile-lock-card" onSubmit={event => { event.preventDefault(); void unlockCurrentProfile(); }}><ShieldCheck size={38}/><h2>پروفایل قفل است</h2><p>برای دسترسی به میزکار و اطلاعات این پروفایل، رمز را وارد کنید.</p><input type="password" autoComplete="current-password" value={unlockPassword} onChange={event => setUnlockPassword(event.target.value)} placeholder="رمز پروفایل" autoFocus/><button type="submit" disabled={!unlockPassword}>بازکردن پروفایل</button>{unlockError && <small role="alert">{unlockError}</small>}<button type="button" className="profile-lock-secondary" onClick={removeProfilePassword}>حذف قفل با رمز فعلی</button></form></div>;
+  if (!secureDataReady) return <div className="profile-lock-screen" dir="rtl"><div className="profile-lock-card"><ShieldCheck size={34}/><h2>آماده‌سازی مخزن امن…</h2></div></div>;
 
   return () => window.clearInterval(timer);
   }, []);
@@ -194,6 +197,9 @@ export default function App() {
   const [profileTabsLoading, setProfileTabsLoading] = useState(false);
   const [activeProfileId, setActiveProfileId] = useState(localStorage.getItem('karsabt.activeProfile') || 'default');
   const [profileReady, setProfileReady] = useState(false);
+  const [secureDataReady, setSecureDataReady] = useState(false);
+  const [secureDataEnabled, setSecureDataEnabled] = useState(false);
+  const [secureDataMessage, setSecureDataMessage] = useState('');
   const [profileLockReady, setProfileLockReady] = useState(false);
   const [profileLocked, setProfileLocked] = useState(false);
   const [profileHasPassword, setProfileHasPassword] = useState(false);
@@ -256,8 +262,75 @@ export default function App() {
   useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.dashboardTasks'), JSON.stringify(dailyTasks)); }, [dailyTasks]);
   useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.bookmarkGroups'), JSON.stringify(groups)); }, [groups]);
   useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.notices'), JSON.stringify(notices)); }, [notices]);
-  useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.customers'), JSON.stringify(customers)); }, [customers]);
-  useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.orders'), JSON.stringify(orders)); }, [orders]);
+
+  useEffect(() => {
+    if (!profileReady || !profileLockReady || profileLocked) return;
+    let cancelled = false;
+    async function loadSensitiveProfileData() {
+      const bridge = window.cafeBrowser;
+      if (!bridge?.readSecureProfileData || !bridge?.writeSecureProfileData) {
+        if (!cancelled) setSecureDataReady(true);
+        return;
+      }
+      try {
+        const result = await bridge.readSecureProfileData();
+        if (cancelled) return;
+        if (!result.available) {
+          setSecureDataMessage('ذخیره‌سازی رمزنگاری‌شده بومی در این محیط در دسترس نیست؛ داده‌های قبلی بدون تغییر باقی مانده‌اند.');
+          setSecureDataReady(true);
+          return;
+        }
+        setSecureDataEnabled(true);
+        if (result.data) {
+          setCustomers(result.data.customers);
+          setOrders(result.data.orders);
+          localStorage.removeItem(scopedStorageKey('karsabt.customers'));
+          localStorage.removeItem(scopedStorageKey('karsabt.orders'));
+          setSecureDataMessage('اطلاعات مشتریان و سفارش‌ها با رمزنگاری سیستم‌عامل ذخیره می‌شوند.');
+        } else if (result.error) {
+          setSecureDataMessage('خواندن اطلاعات رمزنگاری‌شده ناموفق بود؛ برای جلوگیری از بازنویسی، ذخیره‌سازی متوقف شد.');
+          setSecureDataReady(true);
+          return;
+        } else {
+          const legacyCustomers = (() => { try { const value = JSON.parse(localStorage.getItem(scopedStorageKey('karsabt.customers')) || '[]'); return Array.isArray(value) ? value : []; } catch { return []; } })();
+          const legacyOrders = (() => { try { const value = JSON.parse(localStorage.getItem(scopedStorageKey('karsabt.orders')) || '[]'); return Array.isArray(value) ? value : []; } catch { return []; } })();
+          setCustomers(legacyCustomers);
+          setOrders(legacyOrders);
+          const migrated = await bridge.writeSecureProfileData({ customers: legacyCustomers, orders: legacyOrders });
+          if (cancelled) return;
+          if (migrated) {
+            localStorage.removeItem(scopedStorageKey('karsabt.customers'));
+            localStorage.removeItem(scopedStorageKey('karsabt.orders'));
+            setSecureDataMessage('اطلاعات قبلی به مخزن رمزنگاری‌شده سیستم‌عامل منتقل شدند.');
+          } else {
+            setSecureDataEnabled(false);
+            setSecureDataMessage('انتقال امن اطلاعات انجام نشد؛ نسخه قبلی حفظ شده است.');
+          }
+        }
+        if (!cancelled) setSecureDataReady(true);
+      } catch {
+        if (!cancelled) {
+          setSecureDataEnabled(false);
+          setSecureDataMessage('خطا در آماده‌سازی مخزن امن؛ اطلاعات قبلی دست‌نخورده باقی ماندند.');
+          setSecureDataReady(true);
+        }
+      }
+    }
+    void loadSensitiveProfileData();
+    return () => { cancelled = true; };
+  }, [profileReady, profileLockReady, profileLocked, activeProfileId]);
+
+  useEffect(() => {
+    if (!secureDataReady || !secureDataEnabled || profileLocked || !window.cafeBrowser?.writeSecureProfileData) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void window.cafeBrowser!.writeSecureProfileData!({ customers, orders }).then(saved => {
+        if (!cancelled && !saved) setSecureDataMessage('ذخیره‌سازی رمزنگاری‌شده ناموفق بود؛ تغییرات اخیر ممکن است ذخیره نشده باشند.');
+      }).catch(() => { if (!cancelled) setSecureDataMessage('ارتباط با مخزن امن قطع شد.'); });
+    }, 250);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [customers, orders, secureDataReady, secureDataEnabled, profileLocked, activeProfileId]);
+
   useEffect(() => {
     const checkReminders = () => {
       const now = Date.now();
