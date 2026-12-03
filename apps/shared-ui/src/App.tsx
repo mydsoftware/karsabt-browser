@@ -59,8 +59,10 @@ const profileLockKey = (profileId: string) => 'karsabt.profileLock.' + profileId
 const toBase64 = (bytes: Uint8Array) => btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(''));
 const fromBase64 = (value: string) => Uint8Array.from(atob(value), char => char.charCodeAt(0));
 async function deriveProfilePassword(password: string, salt: Uint8Array) {
+  const saltBuffer = new ArrayBuffer(salt.byteLength);
+  new Uint8Array(saltBuffer).set(salt);
   const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 210000, hash: 'SHA-256' }, material, 256);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: saltBuffer, iterations: 210000, hash: 'SHA-256' }, material, 256);
   return toBase64(new Uint8Array(bits));
 }
 
@@ -179,6 +181,9 @@ export default function App() {
   const [editingShortcutId, setEditingShortcutId] = useState<string | null>(null);
   const [shortcutTitle, setShortcutTitle] = useState('');
   const [shortcutUrl, setShortcutUrl] = useState('');
+  const [activeProfileId, setActiveProfileId] = useState(localStorage.getItem('karsabt.activeProfile') || 'default');
+  const [secureDataProfileId, setSecureDataProfileId] = useState('');
+  const [secureDataEnabled, setSecureDataEnabled] = useState(false);
   useEffect(() => { if (secureDataEnabled || secureDataProfileId !== activeProfileId) return; localStorage.setItem(scopedStorageKey('karsabt.dashboardBackground'), dashboardBackground); }, [secureDataEnabled, secureDataProfileId, activeProfileId, dashboardBackground]);
   useEffect(() => { if (secureDataEnabled || secureDataProfileId !== activeProfileId) return; localStorage.setItem(scopedStorageKey('karsabt.dashboardShortcuts'), JSON.stringify(dashboardShortcuts)); }, [secureDataEnabled, secureDataProfileId, activeProfileId, dashboardShortcuts]);
   useEffect(() => { if (secureDataEnabled || secureDataProfileId !== activeProfileId) return; localStorage.setItem(scopedStorageKey('karsabt.theme'), theme); }, [secureDataEnabled, secureDataProfileId, activeProfileId, theme]);
@@ -191,11 +196,8 @@ export default function App() {
   const [profiles, setProfiles] = useState<BrowserProfile[]>([]);
   const [profileTabs, setProfileTabs] = useState<ProfileTabsSnapshot | null>(null);
   const [profileTabsLoading, setProfileTabsLoading] = useState(false);
-  const [activeProfileId, setActiveProfileId] = useState(localStorage.getItem('karsabt.activeProfile') || 'default');
   const [profileReady, setProfileReady] = useState(false);
   const [secureDataReady, setSecureDataReady] = useState(false);
-  const [secureDataProfileId, setSecureDataProfileId] = useState('');
-  const [secureDataEnabled, setSecureDataEnabled] = useState(false);
   const [secureDataMessage, setSecureDataMessage] = useState('');
   const [profileLockReady, setProfileLockReady] = useState(false);
   const [profileLocked, setProfileLocked] = useState(false);
@@ -698,9 +700,11 @@ export default function App() {
   }
 
   async function backupKeyFromPassword(password: string, salt: Uint8Array) {
+    const saltBuffer = new ArrayBuffer(salt.byteLength);
+    new Uint8Array(saltBuffer).set(salt);
     const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
     return crypto.subtle.deriveKey(
-      { name: 'PBKDF2', salt, iterations: 310000, hash: 'SHA-256' },
+      { name: 'PBKDF2', salt: saltBuffer, iterations: 310000, hash: 'SHA-256' },
       material, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']
     );
   }
