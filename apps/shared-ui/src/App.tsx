@@ -1300,9 +1300,9 @@ export default function App() {
           <section className="manage-group">
             <div className="manage-group-head"><div className="group-icon"><FileText size={18}/></div><b>پشتیبان اطلاعات میزکار</b></div>
             <div style={{padding:'14px'}}>
-              <p>از اطلاعات کاری و تنظیمات همین پروفایل شامل بوکمارک‌ها، یادآورها، تاریخچه، مشتریان، سفارش‌ها، تم، ابزارک‌ها، یادداشت‌ها، کارهای روزانه و میانبرهای شخصی نسخه JSON تهیه می‌کند. فایل رمزنگاری نشده است؛ آن را محرمانه نگه دارید.</p>
+              <p>از اطلاعات کاری و تنظیمات همین پروفایل شامل بوکمارک‌ها، یادآورها، تاریخچه، دانلودها، مشتریان، سفارش‌ها، تم، ابزارک‌ها، یادداشت‌ها، کارهای روزانه و میانبرهای شخصی فایل پشتیبان رمزنگاری‌شده تهیه می‌کند. رمز فایل را جداگانه و در جای امن نگه دارید؛ بدون آن بازیابی ممکن نیست.</p>
               <button className="outline-btn" onClick={exportWorkspaceBackup}><Download size={16}/> دریافت نسخه پشتیبان</button>
-              <input id="workspace-backup-import" type="file" accept="application/json,.json" style={{display:'none'}} onChange={e => { const file = e.currentTarget.files?.[0]; if (file) void importWorkspaceBackup(file); e.currentTarget.value = ''; }} />
+              <input id="workspace-backup-import" type="file" accept="application/json,.json,.kbackup" style={{display:'none'}} onChange={e => { const file = e.currentTarget.files?.[0]; if (file) void importWorkspaceBackup(file); e.currentTarget.value = ''; }} />
               <button className="outline-btn" style={{marginInlineStart:8}} onClick={() => document.getElementById('workspace-backup-import')?.click()}>بازیابی نسخه پشتیبان</button>
               {backupMessage && <p role="status">{backupMessage}</p>}
             </div>
