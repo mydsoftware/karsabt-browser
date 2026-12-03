@@ -4,7 +4,7 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <application android:theme="@android:style/Theme.Material.Light.NoActionBar" android:label="Karsabt Browser" android:usesCleartextTraffic="false">
+    <application android:allowBackup="false" android:fullBackupContent="false" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:label="Karsabt Browser" android:usesCleartextTraffic="false">
         <activity android:name=".PrivateBrowserActivity" android:exported="false" android:process=":private" />
         <activity android:name=".Profile1Activity" android:exported="false" android:launchMode="singleTask" android:process=":profile1" />
         <activity android:name=".Profile2Activity" android:exported="false" android:launchMode="singleTask" android:process=":profile2" />
