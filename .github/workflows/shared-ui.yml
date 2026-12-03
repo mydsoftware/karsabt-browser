@@ -25,6 +25,8 @@ jobs:
           node --check apps/desktop/scripts/copy-ui.cjs
       - name: آزمون یکپارچگی امنیت پروفایل و پشتیبان
         run: node scripts/security-smoke.cjs
+      - name: آزمون رمزنگاری و بازیابی فایل پشتیبان
+        run: node --test scripts/backup-crypto.test.mjs
       - name: نصب وابستگی‌های رابط
         run: npm install
         working-directory: apps/shared-ui
