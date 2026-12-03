@@ -94,7 +94,7 @@ class MainActivity : Activity() {
             .build()
         uiView = createWebView()
         uiView.webChromeClient = object : WebChromeClient() {
-            override fun onShowFileChooser(view: WebView?, callback: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean {
+            override fun onShowFileChooser(view: WebView?, callback: ValueCallback<Array<Uri>>?, params: WebChromeClient.FileChooserParams?): Boolean {
                 if (callback == null || params == null) return false
                 return showFileChooser(callback, params)
             }
@@ -210,7 +210,7 @@ class MainActivity : Activity() {
         browserViews[id]?.let { return it }
         val view = createWebView()
         view.webChromeClient = object : WebChromeClient() {
-            override fun onShowFileChooser(webView: WebView?, callback: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean {
+            override fun onShowFileChooser(webView: WebView?, callback: ValueCallback<Array<Uri>>?, params: WebChromeClient.FileChooserParams?): Boolean {
                 if (callback == null || params == null) return false
                 return showFileChooser(callback, params)
             }
