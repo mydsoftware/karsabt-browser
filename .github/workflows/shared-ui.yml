@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     tags: ['v*']
-    paths: ['apps/shared-ui/**', 'apps/desktop/**', 'apps/android/**', 'packages/**', '.github/workflows/shared-ui.yml']
+    paths: ['apps/shared-ui/**', 'apps/desktop/**', 'apps/android/**', 'packages/**', 'scripts/**', '.github/workflows/shared-ui.yml']
   pull_request:
     paths: ['apps/shared-ui/**', 'apps/desktop/**', 'apps/android/**', 'packages/**', '.github/workflows/shared-ui.yml']
 permissions:
@@ -84,6 +84,15 @@ jobs:
         working-directory: apps/shared-ui
       - name: نصب وابستگی‌های دسکتاپ
         run: npm install
+        working-directory: apps/desktop
+      - name: آماده‌سازی رابط دسکتاپ برای آزمون
+        run: npm run copy-ui
+        working-directory: apps/desktop
+      - name: نصب Playwright برای آزمون Electron
+        run: npm install --no-save playwright
+        working-directory: apps/desktop
+      - name: آزمون یکپارچه واقعی تب‌ها و پروفایل‌ها
+        run: node ../../scripts/desktop-e2e.cjs
         working-directory: apps/desktop
       - name: بسته‌بندی و انتشار نسخه ویندوز در GitHub Releases
         shell: pwsh
