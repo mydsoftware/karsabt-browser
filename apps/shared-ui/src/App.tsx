@@ -179,9 +179,9 @@ export default function App() {
   const [editingShortcutId, setEditingShortcutId] = useState<string | null>(null);
   const [shortcutTitle, setShortcutTitle] = useState('');
   const [shortcutUrl, setShortcutUrl] = useState('');
-  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.dashboardBackground'), dashboardBackground); }, [secureDataEnabled, dashboardBackground]);
-  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.dashboardShortcuts'), JSON.stringify(dashboardShortcuts)); }, [secureDataEnabled, dashboardShortcuts]);
-  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.theme'), theme); }, [secureDataEnabled, theme]);
+  useEffect(() => { if (secureDataEnabled || secureDataProfileId !== activeProfileId) return; localStorage.setItem(scopedStorageKey('karsabt.dashboardBackground'), dashboardBackground); }, [secureDataEnabled, secureDataProfileId, activeProfileId, dashboardBackground]);
+  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.dashboardShortcuts'), JSON.stringify(dashboardShortcuts)); }, [secureDataEnabled, secureDataProfileId, activeProfileId, dashboardShortcuts]);
+  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.theme'), theme); }, [secureDataEnabled, secureDataProfileId, activeProfileId, theme]);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
 
@@ -254,11 +254,11 @@ export default function App() {
   const [orderStatus, setOrderStatus] = useState<ServiceOrder['status']>('new');
   const [orderSearch, setOrderSearch] = useState('');
 
-  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.dashboardWidgets'), JSON.stringify(widgetVisibility)); }, [secureDataEnabled, widgetVisibility]);
-  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.dashboardNote'), dashboardNote); }, [secureDataEnabled, dashboardNote]);
-  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.dashboardTasks'), JSON.stringify(dailyTasks)); }, [secureDataEnabled, dailyTasks]);
-  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.bookmarkGroups'), JSON.stringify(groups)); }, [secureDataEnabled, groups]);
-  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.notices'), JSON.stringify(notices)); }, [secureDataEnabled, notices]);
+  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.dashboardWidgets'), JSON.stringify(widgetVisibility)); }, [secureDataEnabled, secureDataProfileId, activeProfileId, widgetVisibility]);
+  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.dashboardNote'), dashboardNote); }, [secureDataEnabled, secureDataProfileId, activeProfileId, dashboardNote]);
+  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.dashboardTasks'), JSON.stringify(dailyTasks)); }, [secureDataEnabled, secureDataProfileId, activeProfileId, dailyTasks]);
+  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.bookmarkGroups'), JSON.stringify(groups)); }, [secureDataEnabled, secureDataProfileId, activeProfileId, groups]);
+  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.notices'), JSON.stringify(notices)); }, [secureDataEnabled, secureDataProfileId, activeProfileId, notices]);
 
 
   useEffect(() => {
@@ -412,9 +412,10 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, []);
 
-  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.history'), JSON.stringify(history.slice(0, 1000))); }, [secureDataEnabled, history]);
-  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.downloads'), JSON.stringify(downloads.slice(0, 500))); }, [secureDataEnabled, downloads]);
+  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.history'), JSON.stringify(history.slice(0, 1000))); }, [secureDataEnabled, secureDataProfileId, activeProfileId, history]);
+  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.downloads'), JSON.stringify(downloads.slice(0, 500))); }, [secureDataEnabled, secureDataProfileId, activeProfileId, downloads]);
   useEffect(() => {
+    if (!profileReady || !secureDataReady || secureDataProfileId !== activeProfileId) return;
     const persistentTabs = tabs.filter(tab => !tab.isPrivate).slice(0, 20);
     try {
       localStorage.setItem(scopedStorageKey('karsabt.sessionTabs'), JSON.stringify(persistentTabs));
@@ -422,7 +423,7 @@ export default function App() {
         localStorage.setItem(scopedStorageKey('karsabt.activeTab'), String(active));
       }
     } catch { /* session recovery is best-effort when local storage is unavailable */ }
-  }, [tabs, active]);
+  }, [tabs, active, profileReady, secureDataReady, secureDataProfileId, activeProfileId]);
   useEffect(() => {
     if (!profileReady) return;
     let cancelled = false;
@@ -757,16 +758,22 @@ export default function App() {
     if (file.size > 30 * 1024 * 1024) { setBackupMessage('حجم فایل پشتیبان نباید بیشتر از ۳۰ مگابایت باشد.'); return; }
     try {
       let backup = JSON.parse(await file.text());
+      if (backup?.format !== 'karsabt-encrypted-backup' &&
+          !window.confirm('این فایل پشتیبان قدیمی و بدون رمزنگاری است. فقط در صورت اعتماد به منبع فایل ادامه دهید.')) return;
       if (backup?.format === 'karsabt-encrypted-backup') {
         if (backup.version !== 1 || backup.cipher !== 'AES-256-GCM' || backup.kdf !== 'PBKDF2-SHA256' ||
             backup.iterations !== 310000 || typeof backup.salt !== 'string' || typeof backup.iv !== 'string' ||
             typeof backup.ciphertext !== 'string') throw new Error('ساختار فایل رمزنگاری‌شده معتبر نیست.');
+        const salt = backupFromBase64(backup.salt);
+        const iv = backupFromBase64(backup.iv);
+        const ciphertext = backupFromBase64(backup.ciphertext);
+        if (salt.length !== 16 || iv.length !== 12 || ciphertext.length < 16 || ciphertext.length > 30 * 1024 * 1024) {
+          throw new Error('طول داده‌های رمزنگاری‌شده معتبر نیست.');
+        }
         const password = window.prompt('رمز فایل پشتیبان را وارد کنید:');
         if (password === null) return;
-        const key = await backupKeyFromPassword(password, backupFromBase64(backup.salt));
-        const plaintext = await crypto.subtle.decrypt(
-          { name: 'AES-GCM', iv: backupFromBase64(backup.iv) }, key, backupFromBase64(backup.ciphertext)
-        );
+        const key = await backupKeyFromPassword(password, salt);
+        const plaintext = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
         backup = JSON.parse(new TextDecoder().decode(plaintext));
       }
       const data = backup?.data;
