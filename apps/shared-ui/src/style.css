@@ -166,3 +166,24 @@
 .calendar-link{border:0;background:transparent;color:#0c8588;font:inherit;font-size:10px;text-decoration:underline;cursor:pointer;margin-top:8px}
 @media(max-width:1100px){.utility-action-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){.utility-action-grid{grid-template-columns:1fr 1fr}.pdf-tool-tabs button{flex:1;justify-content:center}.pdf-preview iframe{height:360px}}
+
+
+/* مدیریت پیشرفته تب‌ها */
+.tab-wrap{display:flex;align-items:center;min-width:0;position:relative;flex:none}
+.tab-wrap .tab{max-width:210px}
+.tab-group-label{display:inline-block;margin-inline-start:5px;padding:2px 5px;border-radius:5px;background:#dcefed;color:#287a78;font-size:8px;white-space:nowrap;vertical-align:middle}
+.tab-pin{width:20px;height:29px;display:grid;place-items:center;border:0;border-inline-start:1px solid #e3eaee;background:#f2f6f8;color:#8b9ba5;cursor:pointer}
+.tab-pin.active{color:#168b8d;background:#e4f4f1}
+.closed-tabs-menu{position:relative;display:flex;align-items:center;flex:none}
+.closed-tabs-list{display:none;position:absolute;top:calc(100% + 7px);inset-inline-end:0;width:min(280px,80vw);max-height:300px;overflow:auto;padding:6px;background:#fff;border:1px solid #dfe8ed;border-radius:10px;box-shadow:0 12px 30px #17344825;z-index:50}
+.closed-tabs-menu:hover .closed-tabs-list,.closed-tabs-menu:focus-within .closed-tabs-list{display:grid}
+.closed-tabs-list button{display:grid;gap:4px;padding:9px;border:0;border-radius:7px;background:transparent;text-align:right;cursor:pointer;color:#36566a;font:inherit}
+.closed-tabs-list button:hover{background:#edf6f5}
+.closed-tabs-list button span{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.closed-tabs-list button small{font-size:9px;color:#8a9ba6;direction:ltr;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app-shell[data-theme="dark"] .tab-pin{background:#1b3041;border-color:#304656;color:#a8bdca}
+.app-shell[data-theme="dark"] .tab-pin.active{background:#234c4a;color:#8de0d4}
+.app-shell[data-theme="dark"] .tab-group-label{background:#244744;color:#a5e1d6}
+.app-shell[data-theme="dark"] .closed-tabs-list{background:#172735;border-color:#304656}
+.app-shell[data-theme="dark"] .closed-tabs-list button{color:#d8e5ed}
+@media(max-width:720px){.tab-wrap .tab{max-width:145px}.tab-pin{width:17px}}
