@@ -31,7 +31,7 @@ declare global {
       readDiagnostics?: () => Promise<string>;
       clearDiagnostics?: () => Promise<boolean>;
       listProfiles?: () => Promise<{ activeProfileId: string; profiles: BrowserProfile[] } | null>;
-      readSecureProfileData?: () => Promise<{ available: boolean; backend?: string; data: { customers: Customer[]; orders: ServiceOrder[]; groups?: BookmarkGroup[]; notices?: Notice[]; history?: HistoryEntry[]; downloads?: DownloadEntry[]; preferences?: { theme?: 'light'|'dark'; dashboardBackground?: string; dashboardWidgets?: Record<string, boolean>; dashboardNote?: string; dashboardTasks?: Array<{id:string;text:string;done:boolean}>; dashboardShortcuts?: Array<{id:string;title:string;url:string}> } | null; error?: string }>;
+      readSecureProfileData?: () => Promise<{ available: boolean; backend?: string; data: { customers: Customer[]; orders: ServiceOrder[]; groups?: BookmarkGroup[]; notices?: Notice[]; history?: HistoryEntry[]; downloads?: DownloadEntry[]; preferences?: { theme?: 'light'|'dark'; dashboardBackground?: string; dashboardWidgets?: Record<string, boolean>; dashboardNote?: string; dashboardTasks?: Array<{id:string;text:string;done:boolean}>; dashboardShortcuts?: Array<{id:string;title:string;url:string}> } } | null; error?: string }>;
       writeSecureProfileData?: (data: { customers: Customer[]; orders: ServiceOrder[]; groups?: BookmarkGroup[]; notices?: Notice[]; history?: HistoryEntry[]; downloads?: DownloadEntry[]; preferences?: { theme: 'light'|'dark'; dashboardBackground: string; dashboardWidgets: Record<string, boolean>; dashboardNote: string; dashboardTasks: Array<{id:string;text:string;done:boolean}>; dashboardShortcuts: Array<{id:string;title:string;url:string}> } }) => Promise<boolean>;
       createProfile?: (name: string) => Promise<BrowserProfile | null>;
       switchProfile?: (id: string) => Promise<{ activeProfileId: string; profiles: BrowserProfile[] } | null>;
@@ -845,7 +845,7 @@ export default function App() {
         ? preferences.dashboardTasks.filter((task: any) => task && typeof task.id === 'string' && typeof task.text === 'string').slice(0, 100).map((task: any) => ({ id: task.id.slice(0,100), text: task.text.slice(0,500), done: task.done === true }))
         : [];
       const validShortcuts = Array.isArray(preferences.dashboardShortcuts)
-        ? preferences.dashboardShortcuts.filter((item: any) => item && typeof item.id === 'string' && typeof item.title === 'string' && typeof item.url === 'string' && /^https?:\\/\\//i.test(item.url)).slice(0,12).map((item: any) => ({ id: item.id.slice(0,100), title: item.title.slice(0,60), url: item.url.slice(0,2048) }))
+        ? preferences.dashboardShortcuts.filter((item: any) => item && typeof item.id === 'string' && typeof item.title === 'string' && typeof item.url === 'string' && (item.url.startsWith('https://') || item.url.startsWith('http://'))).slice(0,12).map((item: any) => ({ id: item.id.slice(0,100), title: item.title.slice(0,60), url: item.url.slice(0,2048) }))
         : [];
       const validNote = typeof preferences.dashboardNote === 'string' ? preferences.dashboardNote.slice(0,10000) : '';
       if (!window.confirm('اطلاعات میزکار و تنظیمات فعلی این پروفایل با فایل پشتیبان جایگزین شود؟ این عملیات قابل بازگشت نیست.')) return;
@@ -1083,7 +1083,7 @@ export default function App() {
     const title = shortcutTitle.trim().slice(0, 60);
     let target = shortcutUrl.trim();
     if (!title || !target) return;
-    if (!/^https?:\\/\\//i.test(target)) target = 'https://' + target;
+    if (!(target.startsWith('https://') || target.startsWith('http://'))) target = 'https://' + target;
     try {
       const parsed = new URL(target);
       if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('invalid protocol');
@@ -1421,5 +1421,5 @@ export default function App() {
       </main>
     </div>
     <footer><span><i className="online-dot"/>محیط کاری Karsabt</span><span>نسخه ۰.۲.۰ · فارسی</span></footer>
-  </div>;
+  </div>);
 }
