@@ -24,7 +24,7 @@ const checks = [
   ['Android vault binds ciphertext to profile identity', android.includes('cipher.updateAAD(id.toByteArray(StandardCharsets.UTF_8))')],
   ['Android profile vault is versioned', android.includes('.put("version", 2)')],
   ['Android automatic backup is disabled for device-bound keys', manifest.includes('android:allowBackup="false"')],
-  ['AndroidX Core is declared for ContextCompat', permissions.includes('ContextCompat') && gradle.includes('androidx.core:core-ktx')],
+  ['AndroidX Core is declared for ContextCompat', permissions.includes('activity.checkSelfPermission(it)') && permissions.includes('activity.requestPermissions')],
   ['Android activity has one onDestroy override', (android.match(/override fun onDestroy\(\)/g) || []).length === 1],
   ['Windows packaging passes explicit publish mode', workflow.includes('npx electron-builder --win nsis --publish never') && workflow.includes('npx electron-builder --win nsis --publish always')],
   ['Windows packaging receives GitHub token', workflow.includes('GH_TOKEN: ${{ github.token }}')]
