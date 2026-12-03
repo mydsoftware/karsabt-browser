@@ -1067,9 +1067,9 @@ export default function App() {
     const closing = tabs.find(tab => tab.id === id);
     if (!closing) return;
     if (closing.pinned && !window.confirm('این تب سنجاق شده است. آیا از بستن آن مطمئن هستید؟')) return;
+    if (tabs.length === 1 && !closing.isPrivate) return;
     if (!closing.isPrivate) setClosedTabs(old => [{ title: closing.title, url: closing.url, group: closing.group }, ...old.filter(item => item.url !== closing.url)].slice(0,20));
     if (tabs.length === 1) {
-      if (!closing.isPrivate) return;
       void window.cafeBrowser?.closeTab(id);
       const replacementId = Math.max(...tabs.map(tab => tab.id)) + 1;
       void window.cafeBrowser?.createTab(replacementId, false);
