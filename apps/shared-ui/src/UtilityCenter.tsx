@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PDFDocument, degrees } from 'pdf-lib';
 import { FileText, Printer, ScanLine, CalendarDays, Merge, RotateCw, Scissors, Minimize2, Download, Camera, AlertCircle, CheckCircle2 } from 'lucide-react';
 
@@ -32,7 +32,6 @@ function saveBlob(bytes: Uint8Array, filename: string) {
   anchor.href = url;
   anchor.download = filename;
   anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 30000);
   return url;
 }
 
@@ -46,6 +45,7 @@ export default function UtilityCenter({ onPrint, onScan, onCalendar }: Props) {
   const [previewUrl, setPreviewUrl] = useState('');
   const cameraInput = useRef<HTMLInputElement>(null);
   const previewFrame = useRef<HTMLIFrameElement>(null);
+  useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
 
   function chooseMode(next: PdfMode) {
     setMode(next);
@@ -57,6 +57,7 @@ export default function UtilityCenter({ onPrint, onScan, onCalendar }: Props) {
     setBusy(true); setMessage(''); setError('');
     try {
       if (!files.length) throw new Error('ابتدا فایل PDF را انتخاب کنید.');
+      if (files.some(file => file.size > 100 * 1024 * 1024)) throw new Error('حداکثر حجم مجاز هر فایل ۱۰۰ مگابایت است.');
       if (mode === 'merge' && files.length < 2) throw new Error('برای ادغام، حداقل دو فایل PDF انتخاب کنید.');
       if (mode !== 'merge' && files.length !== 1) throw new Error('برای این عملیات فقط یک فایل PDF انتخاب کنید.');
       const output = await PDFDocument.create();
