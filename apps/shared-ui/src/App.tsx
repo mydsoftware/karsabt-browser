@@ -53,6 +53,16 @@ declare global {
 
 const scopedStorageKey = (key: string) => key + '.' + (localStorage.getItem('karsabt.activeProfile') || 'default');
 
+const profileLockKey = (profileId: string) => 'karsabt.profileLock.' + profileId;
+const toBase64 = (bytes: Uint8Array) => btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(''));
+const fromBase64 = (value: string) => Uint8Array.from(atob(value), char => char.charCodeAt(0));
+async function deriveProfilePassword(password: string, salt: Uint8Array) {
+  const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 210000, hash: 'SHA-256' }, material, 256);
+  return toBase64(new Uint8Array(bits));
+}
+
+
 function readStoredTabs(): Tab[] {
   try {
     const raw = localStorage.getItem(scopedStorageKey('karsabt.sessionTabs'));
@@ -172,7 +182,11 @@ export default function App() {
   useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.theme'), theme); }, [theme]);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
-    return () => window.clearInterval(timer);
+  
+  if (!profileLockReady) return <div className="profile-lock-screen" dir="rtl"><div className="profile-lock-card"><ShieldCheck size={34}/><h2>در حال بررسی پروفایل…</h2></div></div>;
+  if (profileLocked) return <div className="profile-lock-screen" dir="rtl"><form className="profile-lock-card" onSubmit={event => { event.preventDefault(); void unlockCurrentProfile(); }}><ShieldCheck size={38}/><h2>پروفایل قفل است</h2><p>برای دسترسی به میزکار و اطلاعات این پروفایل، رمز را وارد کنید.</p><input type="password" autoComplete="current-password" value={unlockPassword} onChange={event => setUnlockPassword(event.target.value)} placeholder="رمز پروفایل" autoFocus/><button type="submit" disabled={!unlockPassword}>بازکردن پروفایل</button>{unlockError && <small role="alert">{unlockError}</small>}</form></div>;
+
+  return () => window.clearInterval(timer);
   }, []);
   const [url, setUrl] = useState('');
   const [profiles, setProfiles] = useState<BrowserProfile[]>([]);
@@ -180,6 +194,10 @@ export default function App() {
   const [profileTabsLoading, setProfileTabsLoading] = useState(false);
   const [activeProfileId, setActiveProfileId] = useState(localStorage.getItem('karsabt.activeProfile') || 'default');
   const [profileReady, setProfileReady] = useState(false);
+  const [profileLockReady, setProfileLockReady] = useState(false);
+  const [profileLocked, setProfileLocked] = useState(false);
+  const [unlockPassword, setUnlockPassword] = useState('');
+  const [unlockError, setUnlockError] = useState('');
   const [diagnostics, setDiagnostics] = useState('');
   const [diagnosticsLoading, setDiagnosticsLoading] = useState(false);
   const [diagnosticsMessage, setDiagnosticsMessage] = useState('');
@@ -347,6 +365,68 @@ export default function App() {
     void loadProfiles();
     return () => { cancelled = true; };
   }, []);
+
+  useEffect(() => {
+    setProfileLockReady(false);
+    setProfileLocked(false);
+    setUnlockPassword('');
+    setUnlockError('');
+    try {
+      const saved = localStorage.getItem(profileLockKey(activeProfileId));
+      setProfileLocked(Boolean(saved));
+    } catch {
+      setProfileLocked(false);
+    }
+    setProfileLockReady(true);
+  }, [activeProfileId]);
+
+  async function configureProfilePassword() {
+    const first = window.prompt('رمز جدید پروفایل را وارد کنید (حداقل ۸ نویسه):');
+    if (first === null) return;
+    if (first.length < 8) { window.alert('رمز باید حداقل ۸ نویسه باشد.'); return; }
+    const second = window.prompt('رمز را دوباره وارد کنید:');
+    if (first !== second) { window.alert('تکرار رمز مطابقت ندارد.'); return; }
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const verifier = await deriveProfilePassword(first, salt);
+    localStorage.setItem(profileLockKey(activeProfileId), JSON.stringify({ version: 1, algorithm: 'PBKDF2-SHA256', iterations: 210000, salt: toBase64(salt), verifier }));
+    setProfileLocked(true);
+    setUnlockPassword('');
+    window.alert('قفل دسترسی این پروفایل فعال شد.');
+  }
+
+  async function unlockCurrentProfile() {
+    setUnlockError('');
+    try {
+      const raw = localStorage.getItem(profileLockKey(activeProfileId));
+      if (!raw) { setProfileLocked(false); return; }
+      const saved = JSON.parse(raw) as { version?: number; salt?: string; verifier?: string };
+      if (saved.version !== 1 || !saved.salt || !saved.verifier) throw new Error('invalid-lock');
+      const actual = await deriveProfilePassword(unlockPassword, fromBase64(saved.salt));
+      if (actual !== saved.verifier) { setUnlockError('رمز واردشده صحیح نیست.'); return; }
+      setProfileLocked(false);
+      setUnlockPassword('');
+    } catch {
+      setUnlockError('بازکردن پروفایل انجام نشد. اطلاعات قفل معتبر نیست.');
+    }
+  }
+
+  function removeProfilePassword() {
+    const confirmation = window.prompt('برای غیرفعال‌کردن قفل، رمز فعلی را وارد کنید:');
+    if (confirmation === null) return;
+    void (async () => {
+      try {
+        const raw = localStorage.getItem(profileLockKey(activeProfileId));
+        if (!raw) return;
+        const saved = JSON.parse(raw) as { salt: string; verifier: string };
+        const actual = await deriveProfilePassword(confirmation, fromBase64(saved.salt));
+        if (actual !== saved.verifier) { window.alert('رمز صحیح نیست.'); return; }
+        localStorage.removeItem(profileLockKey(activeProfileId));
+        setProfileLocked(false);
+        window.alert('قفل پروفایل غیرفعال شد.');
+      } catch { window.alert('امکان بررسی رمز وجود ندارد.'); }
+    })();
+  }
+
   async function refreshProfileTabs() {
     const profile = profiles.find(item => item.id === activeProfileId);
     if (!profile?.slot || !window.cafeBrowser?.listProfileTabs) { setProfileTabs(null); return; }
@@ -888,7 +968,7 @@ export default function App() {
   <div className="app-shell" data-theme={theme} dir="rtl">
     <header className="topbar">
       <div className="brand"><div className="brand-mark">ک</div><div><b>Karsabt Browser</b><small>مرورگر تخصصی کافی‌نت</small></div></div>
-      <button className="profile-add theme-toggle" type="button" onClick={() => setTheme(value => value === 'dark' ? 'light' : 'dark')} title={theme === 'dark' ? 'فعال‌کردن حالت روشن' : 'فعال‌کردن حالت تاریک'} aria-label={theme === 'dark' ? 'حالت روشن' : 'حالت تاریک'}>{theme === 'dark' ? <Sun size={15}/> : <Moon size={15}/>}</button><div className="profile-controls">{profiles.length > 0 && <select aria-label="پروفایل فعال" value={activeProfileId} onChange={e => void changeProfile(e.target.value)}>{profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select>}{profiles.length > 0 && window.cafeBrowser?.deleteProfile && <button className="profile-add" onClick={() => void removeProfile()} title="حذف پروفایل فعال"><Trash2 size={14}/></button>}<button className="profile-add" onClick={() => { nav('profile-tabs'); void refreshProfileTabs(); }} title="مدیریت تب‌های پروفایل"><Grid2X2 size={14}/></button><button className="profile-add" onClick={() => void changeProfile(activeProfileId)} title="بازکردن پروفایل فعال"><ExternalLink size={14}/></button><button className="profile-add" onClick={() => void addProfile()} title="پروفایل جدید"><Plus size={14}/></button></div>
+      <button className="profile-add theme-toggle" type="button" onClick={() => setTheme(value => value === 'dark' ? 'light' : 'dark')} title={theme === 'dark' ? 'فعال‌کردن حالت روشن' : 'فعال‌کردن حالت تاریک'} aria-label={theme === 'dark' ? 'حالت روشن' : 'حالت تاریک'}>{theme === 'dark' ? <Sun size={15}/> : <Moon size={15}/>}</button><div className="profile-controls">{profiles.length > 0 && <select aria-label="پروفایل فعال" value={activeProfileId} onChange={e => void changeProfile(e.target.value)}>{profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select>}{profiles.length > 0 && window.cafeBrowser?.deleteProfile && <button className="profile-add" onClick={() => void removeProfile()} title="حذف پروفایل فعال"><Trash2 size={14}/></button>}<button className="profile-add" onClick={() => { nav('profile-tabs'); void refreshProfileTabs(); }} title="مدیریت تب‌های پروفایل"><Grid2X2 size={14}/></button><button className="profile-add" onClick={() => profileLocked ? removeProfilePassword() : void configureProfilePassword()} title={profileLocked ? 'غیرفعال‌کردن قفل پروفایل' : 'تنظیم رمز پروفایل'} aria-label="قفل پروفایل"><ShieldCheck size={14}/></button><button className="profile-add" onClick={() => void changeProfile(activeProfileId)} title="بازکردن پروفایل فعال"><ExternalLink size={14}/></button><button className="profile-add" onClick={() => void addProfile()} title="پروفایل جدید"><Plus size={14}/></button></div>
       <div className="tabs">
         {tabs.map(t => <button key={t.id} className={`tab ${active === t.id ? 'selected' : ''}`} onClick={() => {
           setActive(t.id); setUrl(t.url); void window.cafeBrowser?.activateTab(t.id); if (t.url) void navigate(t.url, t.id); else { void window.cafeBrowser?.showBrowser(false, t.id); setSection('home'); }
