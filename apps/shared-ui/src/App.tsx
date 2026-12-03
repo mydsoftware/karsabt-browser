@@ -180,8 +180,8 @@ export default function App() {
   const [shortcutTitle, setShortcutTitle] = useState('');
   const [shortcutUrl, setShortcutUrl] = useState('');
   useEffect(() => { if (secureDataEnabled || secureDataProfileId !== activeProfileId) return; localStorage.setItem(scopedStorageKey('karsabt.dashboardBackground'), dashboardBackground); }, [secureDataEnabled, secureDataProfileId, activeProfileId, dashboardBackground]);
-  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.dashboardShortcuts'), JSON.stringify(dashboardShortcuts)); }, [secureDataEnabled, secureDataProfileId, activeProfileId, dashboardShortcuts]);
-  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.theme'), theme); }, [secureDataEnabled, secureDataProfileId, activeProfileId, theme]);
+  useEffect(() => { if (secureDataEnabled || secureDataProfileId !== activeProfileId) return; localStorage.setItem(scopedStorageKey('karsabt.dashboardShortcuts'), JSON.stringify(dashboardShortcuts)); }, [secureDataEnabled, secureDataProfileId, activeProfileId, dashboardShortcuts]);
+  useEffect(() => { if (secureDataEnabled || secureDataProfileId !== activeProfileId) return; localStorage.setItem(scopedStorageKey('karsabt.theme'), theme); }, [secureDataEnabled, secureDataProfileId, activeProfileId, theme]);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
 
@@ -254,11 +254,11 @@ export default function App() {
   const [orderStatus, setOrderStatus] = useState<ServiceOrder['status']>('new');
   const [orderSearch, setOrderSearch] = useState('');
 
-  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.dashboardWidgets'), JSON.stringify(widgetVisibility)); }, [secureDataEnabled, secureDataProfileId, activeProfileId, widgetVisibility]);
-  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.dashboardNote'), dashboardNote); }, [secureDataEnabled, secureDataProfileId, activeProfileId, dashboardNote]);
-  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.dashboardTasks'), JSON.stringify(dailyTasks)); }, [secureDataEnabled, secureDataProfileId, activeProfileId, dailyTasks]);
-  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.bookmarkGroups'), JSON.stringify(groups)); }, [secureDataEnabled, secureDataProfileId, activeProfileId, groups]);
-  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.notices'), JSON.stringify(notices)); }, [secureDataEnabled, secureDataProfileId, activeProfileId, notices]);
+  useEffect(() => { if (secureDataEnabled || secureDataProfileId !== activeProfileId) return; localStorage.setItem(scopedStorageKey('karsabt.dashboardWidgets'), JSON.stringify(widgetVisibility)); }, [secureDataEnabled, secureDataProfileId, activeProfileId, widgetVisibility]);
+  useEffect(() => { if (secureDataEnabled || secureDataProfileId !== activeProfileId) return; localStorage.setItem(scopedStorageKey('karsabt.dashboardNote'), dashboardNote); }, [secureDataEnabled, secureDataProfileId, activeProfileId, dashboardNote]);
+  useEffect(() => { if (secureDataEnabled || secureDataProfileId !== activeProfileId) return; localStorage.setItem(scopedStorageKey('karsabt.dashboardTasks'), JSON.stringify(dailyTasks)); }, [secureDataEnabled, secureDataProfileId, activeProfileId, dailyTasks]);
+  useEffect(() => { if (secureDataEnabled || secureDataProfileId !== activeProfileId) return; localStorage.setItem(scopedStorageKey('karsabt.bookmarkGroups'), JSON.stringify(groups)); }, [secureDataEnabled, secureDataProfileId, activeProfileId, groups]);
+  useEffect(() => { if (secureDataEnabled || secureDataProfileId !== activeProfileId) return; localStorage.setItem(scopedStorageKey('karsabt.notices'), JSON.stringify(notices)); }, [secureDataEnabled, secureDataProfileId, activeProfileId, notices]);
 
 
   useEffect(() => {
@@ -266,7 +266,7 @@ export default function App() {
     localStorage.setItem(scopedStorageKey('karsabt.customers'), JSON.stringify(customers));
   }, [customers, secureDataReady, secureDataEnabled, activeProfileId]);
   useEffect(() => {
-    if (!secureDataReady || secureDataEnabled) return;
+    if (!secureDataReady || secureDataProfileId !== activeProfileId || secureDataEnabled) return;
     localStorage.setItem(scopedStorageKey('karsabt.orders'), JSON.stringify(orders));
   }, [orders, secureDataReady, secureDataEnabled, activeProfileId]);
 
@@ -412,8 +412,8 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, []);
 
-  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.history'), JSON.stringify(history.slice(0, 1000))); }, [secureDataEnabled, secureDataProfileId, activeProfileId, history]);
-  useEffect(() => { if (secureDataEnabled) return; localStorage.setItem(scopedStorageKey('karsabt.downloads'), JSON.stringify(downloads.slice(0, 500))); }, [secureDataEnabled, secureDataProfileId, activeProfileId, downloads]);
+  useEffect(() => { if (secureDataEnabled || secureDataProfileId !== activeProfileId) return; localStorage.setItem(scopedStorageKey('karsabt.history'), JSON.stringify(history.slice(0, 1000))); }, [secureDataEnabled, secureDataProfileId, activeProfileId, history]);
+  useEffect(() => { if (secureDataEnabled || secureDataProfileId !== activeProfileId) return; localStorage.setItem(scopedStorageKey('karsabt.downloads'), JSON.stringify(downloads.slice(0, 500))); }, [secureDataEnabled, secureDataProfileId, activeProfileId, downloads]);
   useEffect(() => {
     if (!profileReady || !secureDataReady || secureDataProfileId !== activeProfileId) return;
     const persistentTabs = tabs.filter(tab => !tab.isPrivate).slice(0, 20);
