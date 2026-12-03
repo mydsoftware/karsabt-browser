@@ -194,6 +194,7 @@ export default function App() {
   const [activeProfileId, setActiveProfileId] = useState(localStorage.getItem('karsabt.activeProfile') || 'default');
   const [profileReady, setProfileReady] = useState(false);
   const [secureDataReady, setSecureDataReady] = useState(false);
+  const [secureDataProfileId, setSecureDataProfileId] = useState('');
   const [secureDataEnabled, setSecureDataEnabled] = useState(false);
   const [secureDataMessage, setSecureDataMessage] = useState('');
   const [profileLockReady, setProfileLockReady] = useState(false);
@@ -261,7 +262,7 @@ export default function App() {
 
 
   useEffect(() => {
-    if (!secureDataReady || secureDataEnabled) return;
+    if (!secureDataReady || secureDataProfileId !== activeProfileId || secureDataEnabled) return;
     localStorage.setItem(scopedStorageKey('karsabt.customers'), JSON.stringify(customers));
   }, [customers, secureDataReady, secureDataEnabled, activeProfileId]);
   useEffect(() => {
@@ -272,53 +273,86 @@ export default function App() {
   useEffect(() => {
     if (!profileReady || !profileLockReady || profileLocked) return;
     setSecureDataReady(false);
+    setSecureDataProfileId('');
     setSecureDataEnabled(false);
     let cancelled = false;
     const legacyKeys = ['karsabt.customers','karsabt.orders','karsabt.bookmarkGroups','karsabt.notices','karsabt.history','karsabt.downloads','karsabt.dashboardWidgets','karsabt.dashboardNote','karsabt.dashboardTasks','karsabt.theme','karsabt.dashboardBackground','karsabt.dashboardShortcuts'];
-    const clearLegacy = () => legacyKeys.forEach(key => localStorage.removeItem(scopedStorageKey(key)));
-    const buildPayload = () => ({
-      customers, orders, groups, notices, history: history.slice(0, 1000), downloads: downloads.slice(0, 500),
-      preferences: { theme, dashboardBackground, dashboardWidgets: widgetVisibility, dashboardNote, dashboardTasks: dailyTasks, dashboardShortcuts }
+    const readJson = <T,>(key: string, fallback: T): T => {
+      try { const raw = localStorage.getItem(scopedStorageKey(key)); return raw ? JSON.parse(raw) as T : fallback; } catch { return fallback; }
+    };
+    const readLegacyPayload = () => ({
+      customers: readJson<Customer[]>('karsabt.customers', []),
+      orders: readJson<ServiceOrder[]>('karsabt.orders', []),
+      groups: readJson<BookmarkGroup[]>('karsabt.bookmarkGroups', []),
+      notices: readJson<Notice[]>('karsabt.notices', []),
+      history: readJson<HistoryEntry[]>('karsabt.history', []),
+      downloads: readJson<DownloadEntry[]>('karsabt.downloads', []),
+      preferences: {
+        theme: localStorage.getItem(scopedStorageKey('karsabt.theme')) === 'dark' ? 'dark' as const : 'light' as const,
+        dashboardBackground: localStorage.getItem(scopedStorageKey('karsabt.dashboardBackground')) || 'ocean',
+        dashboardWidgets: readJson<Record<string, boolean>>('karsabt.dashboardWidgets', { notes: true, tasks: true, calendar: true }),
+        dashboardNote: localStorage.getItem(scopedStorageKey('karsabt.dashboardNote')) || '',
+        dashboardTasks: readJson<Array<{id:string;text:string;done:boolean}>>('karsabt.dashboardTasks', []),
+        dashboardShortcuts: readJson<Array<{id:string;title:string;url:string}>>('karsabt.dashboardShortcuts', [])
+      }
     });
+    const applyWorkspacePayload = (saved: ReturnType<typeof readLegacyPayload>) => {
+      setCustomers(saved.customers); setOrders(saved.orders); setGroups(saved.groups);
+      setNotices(saved.notices); setHistory(saved.history); setDownloads(saved.downloads);
+      setTheme(saved.preferences.theme); setDashboardBackground(saved.preferences.dashboardBackground);
+      setWidgetVisibility(saved.preferences.dashboardWidgets); setDashboardNote(saved.preferences.dashboardNote);
+      setDailyTasks(saved.preferences.dashboardTasks); setDashboardShortcuts(saved.preferences.dashboardShortcuts);
+    };
+    const clearLegacy = () => legacyKeys.forEach(key => localStorage.removeItem(scopedStorageKey(key)));
+    const clearWorkspace = () => {
+      setCustomers([]); setOrders([]); setGroups([]); setNotices([]); setHistory([]); setDownloads([]);
+      setTheme('light'); setDashboardBackground('ocean');
+      setWidgetVisibility({ notes: true, tasks: true, calendar: true });
+      setDashboardNote(''); setDailyTasks([]); setDashboardShortcuts([]);
+    };
     async function loadSensitiveProfileData() {
       const bridge = window.cafeBrowser;
       if (!bridge?.readSecureProfileData || !bridge?.writeSecureProfileData) {
-        if (!cancelled) setSecureDataReady(true);
+        applyWorkspacePayload(readLegacyPayload());
+        if (!cancelled) { setSecureDataProfileId(activeProfileId); setSecureDataReady(true); }
         return;
       }
       try {
         const result = await bridge.readSecureProfileData();
         if (cancelled) return;
         if (!result.available) {
-          setSecureDataMessage('ذخیره‌سازی رمزنگاری‌شده بومی در این محیط در دسترس نیست؛ داده‌های قبلی بدون تغییر باقی مانده‌اند.');
+          applyWorkspacePayload(readLegacyPayload());
+          setSecureDataMessage('ذخیره‌سازی رمزنگاری‌شده بومی در این محیط در دسترس نیست؛ اطلاعات این پروفایل از فضای محلی خوانده می‌شوند.');
+          setSecureDataProfileId(activeProfileId);
           setSecureDataReady(true);
           return;
         }
         setSecureDataEnabled(true);
         if (result.data) {
           const saved = result.data;
-          setCustomers(saved.customers); setOrders(saved.orders);
-          if (Array.isArray(saved.groups)) setGroups(saved.groups);
-          if (Array.isArray(saved.notices)) setNotices(saved.notices);
-          if (Array.isArray(saved.history)) setHistory(saved.history);
-          if (Array.isArray(saved.downloads)) setDownloads(saved.downloads);
-          if (saved.preferences) {
-            if (saved.preferences.theme === 'light' || saved.preferences.theme === 'dark') setTheme(saved.preferences.theme);
-            if (typeof saved.preferences.dashboardBackground === 'string') setDashboardBackground(saved.preferences.dashboardBackground);
-            if (saved.preferences.dashboardWidgets) setWidgetVisibility(saved.preferences.dashboardWidgets);
-            if (typeof saved.preferences.dashboardNote === 'string') setDashboardNote(saved.preferences.dashboardNote);
-            if (Array.isArray(saved.preferences.dashboardTasks)) setDailyTasks(saved.preferences.dashboardTasks);
-            if (Array.isArray(saved.preferences.dashboardShortcuts)) setDashboardShortcuts(saved.preferences.dashboardShortcuts);
-          }
+          const normalized = {
+            customers: Array.isArray(saved.customers) ? saved.customers : [],
+            orders: Array.isArray(saved.orders) ? saved.orders : [],
+            groups: Array.isArray(saved.groups) ? saved.groups : [],
+            notices: Array.isArray(saved.notices) ? saved.notices : [],
+            history: Array.isArray(saved.history) ? saved.history : [],
+            downloads: Array.isArray(saved.downloads) ? saved.downloads : [],
+            preferences: { ...readLegacyPayload().preferences, ...(saved.preferences || {}) }
+          };
+          applyWorkspacePayload(normalized as ReturnType<typeof readLegacyPayload>);
           clearLegacy();
           setSecureDataMessage('اطلاعات کاری و تنظیمات این پروفایل با رمزنگاری بومی دستگاه نگهداری می‌شوند.');
         } else if (result.error) {
+          clearWorkspace();
           setSecureDataEnabled(false);
-          setSecureDataMessage('خواندن اطلاعات رمزنگاری‌شده ناموفق بود؛ برای جلوگیری از بازنویسی، ذخیره‌سازی متوقف شد.');
+          setSecureDataMessage('خواندن اطلاعات رمزنگاری‌شده ناموفق بود؛ اطلاعات این پروفایل برای جلوگیری از نمایش داده‌های اشتباه مسدود شد.');
+          setSecureDataProfileId(activeProfileId);
           setSecureDataReady(true);
           return;
         } else {
-          const migrated = await bridge.writeSecureProfileData(buildPayload());
+          const legacy = readLegacyPayload();
+          applyWorkspacePayload(legacy);
+          const migrated = await bridge.writeSecureProfileData(legacy);
           if (cancelled) return;
           if (migrated) {
             clearLegacy();
@@ -328,11 +362,13 @@ export default function App() {
             setSecureDataMessage('انتقال امن اطلاعات انجام نشد؛ نسخه قبلی حفظ شده است.');
           }
         }
-        if (!cancelled) setSecureDataReady(true);
+        if (!cancelled) { setSecureDataProfileId(activeProfileId); setSecureDataReady(true); }
       } catch {
         if (!cancelled) {
+          clearWorkspace();
           setSecureDataEnabled(false);
-          setSecureDataMessage('خطا در آماده‌سازی مخزن امن؛ اطلاعات قبلی دست‌نخورده باقی ماندند.');
+          setSecureDataMessage('خطا در آماده‌سازی مخزن امن؛ برای جلوگیری از نمایش اطلاعات پروفایل دیگر، میزکار مسدود شد.');
+          setSecureDataProfileId(activeProfileId);
           setSecureDataReady(true);
         }
       }
@@ -342,7 +378,7 @@ export default function App() {
   }, [profileReady, profileLockReady, profileLocked, activeProfileId]);
 
   useEffect(() => {
-    if (!secureDataReady || !secureDataEnabled || profileLocked || !window.cafeBrowser?.writeSecureProfileData) return;
+    if (!secureDataReady || secureDataProfileId !== activeProfileId || !secureDataEnabled || profileLocked || !window.cafeBrowser?.writeSecureProfileData) return;
     let cancelled = false;
     const payload = {
       customers, orders, groups, notices, history: history.slice(0, 1000), downloads: downloads.slice(0, 500),
@@ -354,7 +390,7 @@ export default function App() {
       }).catch(() => { if (!cancelled) setSecureDataMessage('ارتباط با مخزن امن قطع شد.'); });
     }, 250);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [customers, orders, groups, notices, history, downloads, theme, dashboardBackground, widgetVisibility, dashboardNote, dailyTasks, dashboardShortcuts, secureDataReady, secureDataEnabled, profileLocked, activeProfileId]);
+  }, [customers, orders, groups, notices, history, downloads, theme, dashboardBackground, widgetVisibility, dashboardNote, dailyTasks, dashboardShortcuts, secureDataReady, secureDataProfileId, secureDataEnabled, profileLocked, activeProfileId]);
 
   useEffect(() => {
     const checkReminders = () => {
@@ -1134,7 +1170,7 @@ export default function App() {
 
   if (!profileLockReady) return <div className="profile-lock-screen" dir="rtl"><div className="profile-lock-card"><ShieldCheck size={34}/><h2>در حال بررسی پروفایل…</h2></div></div>;
   if (profileLocked) return <div className="profile-lock-screen" dir="rtl"><form className="profile-lock-card" onSubmit={event => { event.preventDefault(); void unlockCurrentProfile(); }}><ShieldCheck size={38}/><h2>پروفایل قفل است</h2><p>برای دسترسی به میزکار و اطلاعات این پروفایل، رمز را وارد کنید.</p><input type="password" autoComplete="current-password" value={unlockPassword} onChange={event => setUnlockPassword(event.target.value)} placeholder="رمز پروفایل" autoFocus/><button type="submit" disabled={!unlockPassword}>بازکردن پروفایل</button>{unlockError && <small role="alert">{unlockError}</small>}<button type="button" className="profile-lock-secondary" onClick={removeProfilePassword}>حذف قفل با رمز فعلی</button></form></div>;
-  if (!secureDataReady) return <div className="profile-lock-screen" dir="rtl"><div className="profile-lock-card"><ShieldCheck size={34}/><h2>آماده‌سازی مخزن امن…</h2></div></div>;
+  if (!secureDataReady || secureDataProfileId !== activeProfileId) return <div className="profile-lock-screen" dir="rtl"><div className="profile-lock-card"><ShieldCheck size={34}/><h2>آماده‌سازی مخزن امن…</h2></div></div>;
 
   return (
   <div className="app-shell" data-theme={theme} dir="rtl">
