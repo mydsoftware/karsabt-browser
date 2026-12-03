@@ -135,3 +135,6 @@
 .profile-lock-card>button:disabled{opacity:.5;cursor:not-allowed}
 .profile-lock-card small{color:#c45c5c;font-size:11px}
 .profile-lock-card .profile-lock-secondary{border:0;background:transparent;color:#9a6d6d;font:inherit;font-size:11px;cursor:pointer}
+
+.secure-data-notice{margin:0 0 14px;padding:10px 13px;border:1px solid #b8dcd5;border-radius:10px;background:#eaf7f4;color:#28665e;font-size:12px;line-height:1.8}
+[data-theme="dark"] .secure-data-notice{border-color:#285a54;background:#163b37;color:#b9e8dc}
