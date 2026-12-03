@@ -1,4 +1,4 @@
-const { app, BrowserWindow, WebContentsView, ipcMain, session, shell, dialog } = require('electron');
+const { app, BrowserWindow, WebContentsView, ipcMain, session, shell, dialog, safeStorage } = require('electron');
 const { randomUUID } = require('node:crypto');
 const { autoUpdater } = require('electron-updater');
 const path = require('node:path');
@@ -47,6 +47,19 @@ function getProfileSession(isPrivate = false) {
   if (!privateSessionPartition) privateSessionPartition = 'karsabt-private-' + randomUUID();
   return session.fromPartition(privateSessionPartition);
 }
+
+function secureProfileDataFile(profileId) {
+  if (typeof profileId !== 'string' || !/^[a-zA-Z0-9-]{1,80}$/.test(profileId)) throw new Error('شناسه پروفایل نامعتبر است');
+  if (!browserProfiles.some(profile => profile.id === profileId)) throw new Error('پروفایل یافت نشد');
+  return path.join(app.getPath('userData'), 'secure-profile-data', profileId + '.bin');
+}
+function secureStorageStatus() {
+  if (!safeStorage.isEncryptionAvailable()) return { available: false, backend: 'unavailable' };
+  const backend = typeof safeStorage.getSelectedStorageBackend === 'function' ? safeStorage.getSelectedStorageBackend() : 'unknown';
+  if (process.platform === 'linux' && backend === 'basic_text') return { available: false, backend, reason: 'secure-keyring-required' };
+  return { available: true, backend };
+}
+
 function permissionStoreFile() { return path.join(app.getPath('userData'), 'site-permissions.json'); }
 function readPermissionStore() {
   try {
@@ -395,6 +408,44 @@ ipcMain.handle('browser:diagnostics-clear', event => {
     return true;
   } catch { return false; }
 });
+
+ipcMain.handle('browser:secure-data-read', event => {
+  if (!trustedUi(event)) return { available: false, data: null };
+  const status = secureStorageStatus();
+  if (!status.available) return { ...status, data: null };
+  try {
+    const file = secureProfileDataFile(activeProfileId);
+    if (!fs.existsSync(file)) return { ...status, data: null };
+    const encrypted = fs.readFileSync(file);
+    const parsed = JSON.parse(safeStorage.decryptString(encrypted));
+    if (!parsed || parsed.version !== 1 || !Array.isArray(parsed.customers) || !Array.isArray(parsed.orders)) throw new Error('فرمت داده رمزنگاری‌شده معتبر نیست');
+    return { ...status, data: { customers: parsed.customers, orders: parsed.orders } };
+  } catch (error) {
+    logDiagnostic('secure-profile-data-read-failed', error instanceof Error ? error.message : String(error));
+    return { ...status, data: null, error: 'secure-data-read-failed' };
+  }
+});
+ipcMain.handle('browser:secure-data-write', (event, payload) => {
+  if (!trustedUi(event)) return false;
+  const status = secureStorageStatus();
+  if (!status.available) return false;
+  try {
+    if (!payload || !Array.isArray(payload.customers) || !Array.isArray(payload.orders) || payload.customers.length > 5000 || payload.orders.length > 5000) return false;
+    const serialized = JSON.stringify({ version: 1, customers: payload.customers, orders: payload.orders });
+    if (Buffer.byteLength(serialized, 'utf8') > 10 * 1024 * 1024) return false;
+    const file = secureProfileDataFile(activeProfileId);
+    fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+    const temporary = file + '.tmp';
+    fs.writeFileSync(temporary, safeStorage.encryptString(serialized), { mode: 0o600 });
+    fs.renameSync(temporary, file);
+    try { fs.chmodSync(file, 0o600); } catch {}
+    return true;
+  } catch (error) {
+    logDiagnostic('secure-profile-data-write-failed', error instanceof Error ? error.message : String(error));
+    return false;
+  }
+});
+
 ipcMain.handle('browser:profiles-list', event => { if (!trustedUi(event)) return null; return { activeProfileId, profiles: browserProfiles }; });
 ipcMain.handle('browser:profiles-create', (event, name) => {
   if (!trustedUi(event)) return null;
