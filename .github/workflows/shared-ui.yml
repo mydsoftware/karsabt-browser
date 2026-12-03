@@ -83,15 +83,17 @@ jobs:
       - name: بسته‌بندی و انتشار نسخه ویندوز در GitHub Releases
         shell: pwsh
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          npm run copy-ui
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if ($env:GITHUB_REF_TYPE -eq 'tag') {
             $releaseVersion = $env:GITHUB_REF_NAME.TrimStart('v')
             npm version $releaseVersion --no-git-tag-version
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            npm run dist -- --publish always
+            npx electron-builder --win nsis --publish always
           } else {
-            npm run dist -- --publish never
+            npx electron-builder --win nsis --publish never
           }
         working-directory: apps/desktop
       - name: بارگذاری نصب‌کننده
