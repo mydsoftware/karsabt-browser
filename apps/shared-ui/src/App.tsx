@@ -184,10 +184,6 @@ export default function App() {
   useEffect(() => { localStorage.setItem(scopedStorageKey('karsabt.theme'), theme); }, [theme]);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
-  
-  if (!profileLockReady) return <div className="profile-lock-screen" dir="rtl"><div className="profile-lock-card"><ShieldCheck size={34}/><h2>در حال بررسی پروفایل…</h2></div></div>;
-  if (profileLocked) return <div className="profile-lock-screen" dir="rtl"><form className="profile-lock-card" onSubmit={event => { event.preventDefault(); void unlockCurrentProfile(); }}><ShieldCheck size={38}/><h2>پروفایل قفل است</h2><p>برای دسترسی به میزکار و اطلاعات این پروفایل، رمز را وارد کنید.</p><input type="password" autoComplete="current-password" value={unlockPassword} onChange={event => setUnlockPassword(event.target.value)} placeholder="رمز پروفایل" autoFocus/><button type="submit" disabled={!unlockPassword}>بازکردن پروفایل</button>{unlockError && <small role="alert">{unlockError}</small>}<button type="button" className="profile-lock-secondary" onClick={removeProfilePassword}>حذف قفل با رمز فعلی</button></form></div>;
-  if (!secureDataReady) return <div className="profile-lock-screen" dir="rtl"><div className="profile-lock-card"><ShieldCheck size={34}/><h2>آماده‌سازی مخزن امن…</h2></div></div>;
 
   return () => window.clearInterval(timer);
   }, []);
@@ -1119,6 +1115,11 @@ export default function App() {
     setSection(key);
   };
 
+  if (!profileLockReady) return <div className="profile-lock-screen" dir="rtl"><div className="profile-lock-card"><ShieldCheck size={34}/><h2>در حال بررسی پروفایل…</h2></div></div>;
+  if (profileLocked) return <div className="profile-lock-screen" dir="rtl"><form className="profile-lock-card" onSubmit={event => { event.preventDefault(); void unlockCurrentProfile(); }}><ShieldCheck size={38}/><h2>پروفایل قفل است</h2><p>برای دسترسی به میزکار و اطلاعات این پروفایل، رمز را وارد کنید.</p><input type="password" autoComplete="current-password" value={unlockPassword} onChange={event => setUnlockPassword(event.target.value)} placeholder="رمز پروفایل" autoFocus/><button type="submit" disabled={!unlockPassword}>بازکردن پروفایل</button>{unlockError && <small role="alert">{unlockError}</small>}<button type="button" className="profile-lock-secondary" onClick={removeProfilePassword}>حذف قفل با رمز فعلی</button></form></div>;
+  if (!secureDataReady) return <div className="profile-lock-screen" dir="rtl"><div className="profile-lock-card"><ShieldCheck size={34}/><h2>آماده‌سازی مخزن امن…</h2></div></div>;
+
+  return (
   <div className="app-shell" data-theme={theme} dir="rtl">
     <header className="topbar">
       <div className="brand"><div className="brand-mark">ک</div><div><b>Karsabt Browser</b><small>مرورگر تخصصی کافی‌نت</small></div></div>
