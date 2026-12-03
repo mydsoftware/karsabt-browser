@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { decryptBackupEnvelope, encryptBackupPayload } from './backup-crypto.mjs';
 import {
   ArrowRight, ArrowLeft, RotateCw, Home, Search, Plus, Grid2X2, BriefcaseBusiness, History,
   FileText, Users, Settings, ShieldCheck, Sparkles, Download, Printer, Clock3,
@@ -686,29 +687,6 @@ export default function App() {
     setOrders(old => old.map(order => order.id === id ? { ...order, status } : order));
   }
 
-  function backupBase64(bytes: Uint8Array) {
-    let binary = '';
-    for (let offset = 0; offset < bytes.length; offset += 0x8000) {
-      binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
-    }
-    return btoa(binary);
-  }
-
-  function backupFromBase64(value: string) {
-    const binary = atob(value);
-    return Uint8Array.from(binary, char => char.charCodeAt(0));
-  }
-
-  async function backupKeyFromPassword(password: string, salt: Uint8Array) {
-    const saltBuffer = new ArrayBuffer(salt.byteLength);
-    new Uint8Array(saltBuffer).set(salt);
-    const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
-    return crypto.subtle.deriveKey(
-      { name: 'PBKDF2', salt: saltBuffer, iterations: 310000, hash: 'SHA-256' },
-      material, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']
-    );
-  }
-
   async function exportWorkspaceBackup() {
     const password = window.prompt('برای ساخت فایل پشتیبان رمزنگاری‌شده، یک رمز قوی وارد کنید (حداقل ۱۰ نویسه):');
     if (password === null) return;
@@ -730,21 +708,7 @@ export default function App() {
           }
         }
       };
-      const salt = crypto.getRandomValues(new Uint8Array(16));
-      const iv = crypto.getRandomValues(new Uint8Array(12));
-      const key = await backupKeyFromPassword(password, salt);
-      const plaintext = new TextEncoder().encode(JSON.stringify(backup));
-      const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plaintext);
-      const envelope = {
-        format: 'karsabt-encrypted-backup',
-        version: 1,
-        cipher: 'AES-256-GCM',
-        kdf: 'PBKDF2-SHA256',
-        iterations: 310000,
-        salt: backupBase64(salt),
-        iv: backupBase64(iv),
-        ciphertext: backupBase64(new Uint8Array(encrypted))
-      };
+      const envelope = await encryptBackupPayload(backup, password);
       const blob = new Blob([JSON.stringify(envelope)], { type: 'application/vnd.karsabt.encrypted-backup+json' });
       const href = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -765,20 +729,9 @@ export default function App() {
       if (backup?.format !== 'karsabt-encrypted-backup' &&
           !window.confirm('این فایل پشتیبان قدیمی و بدون رمزنگاری است. فقط در صورت اعتماد به منبع فایل ادامه دهید.')) return;
       if (backup?.format === 'karsabt-encrypted-backup') {
-        if (backup.version !== 1 || backup.cipher !== 'AES-256-GCM' || backup.kdf !== 'PBKDF2-SHA256' ||
-            backup.iterations !== 310000 || typeof backup.salt !== 'string' || typeof backup.iv !== 'string' ||
-            typeof backup.ciphertext !== 'string') throw new Error('ساختار فایل رمزنگاری‌شده معتبر نیست.');
-        const salt = backupFromBase64(backup.salt);
-        const iv = backupFromBase64(backup.iv);
-        const ciphertext = backupFromBase64(backup.ciphertext);
-        if (salt.length !== 16 || iv.length !== 12 || ciphertext.length < 16 || ciphertext.length > 30 * 1024 * 1024) {
-          throw new Error('طول داده‌های رمزنگاری‌شده معتبر نیست.');
-        }
         const password = window.prompt('رمز فایل پشتیبان را وارد کنید:');
         if (password === null) return;
-        const key = await backupKeyFromPassword(password, salt);
-        const plaintext = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
-        backup = JSON.parse(new TextDecoder().decode(plaintext));
+        backup = await decryptBackupEnvelope(backup, password);
       }
       const data = backup?.data;
       if (backup?.product !== 'Karsabt Browser' || ![1, 2, 3].includes(backup?.schemaVersion) || !data ||
