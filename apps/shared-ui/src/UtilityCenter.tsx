@@ -8,7 +8,8 @@ type PdfMode = 'merge' | 'split' | 'rotate' | 'optimize';
 
 function parsePageRange(value: string, pageCount: number): number[] {
   const indexes = new Set<number>();
-  const normalized = value.replace(/[۰-۹]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit))).replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)));\n  for (const raw of normalized.split(',')) {
+  const normalized = value.replace(/[۰-۹]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit))).replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)));
+  for (const raw of normalized.split(',')) {
     const part = raw.trim();
     if (!part) continue;
     const match = /^(\d+)(?:\s*-\s*(\d+))?$/.exec(part);
@@ -23,7 +24,9 @@ function parsePageRange(value: string, pageCount: number): number[] {
 }
 
 function saveBlob(bytes: Uint8Array, filename: string) {
-  const buffer = new ArrayBuffer(bytes.byteLength);\n  new Uint8Array(buffer).set(bytes);\n  const blob = new Blob([buffer], { type: 'application/pdf' });
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  const blob = new Blob([buffer], { type: 'application/pdf' });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
