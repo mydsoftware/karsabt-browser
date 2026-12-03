@@ -275,7 +275,7 @@ class MainActivity : Activity() {
             val file = secureProfileDataFile() ?: return JSONObject().put("available", false).put("data", JSONObject.NULL).toString()
             if (!file.exists()) return JSONObject().put("available", true).put("backend", "AndroidKeyStore").put("data", JSONObject.NULL).toString()
             val envelope = JSONObject(file.readText(Charsets.UTF_8))
-            if (envelope.optInt("version") != 1) throw IllegalStateException("unsupported encrypted data version")
+            if (envelope.optInt("version") !in 1..2) throw IllegalStateException("unsupported encrypted data version")
             val iv = Base64.decode(envelope.getString("iv"), Base64.NO_WRAP)
             val ciphertext = Base64.decode(envelope.getString("ciphertext"), Base64.NO_WRAP)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -283,9 +283,9 @@ class MainActivity : Activity() {
             cipher.updateAAD(id.toByteArray(StandardCharsets.UTF_8))
             val plain = String(cipher.doFinal(ciphertext), Charsets.UTF_8)
             val data = JSONObject(plain)
-            if (!data.has("customers") || !data.has("orders") ||
-                data.optJSONArray("customers") == null || data.optJSONArray("orders") == null
-            ) throw IllegalStateException("invalid secure profile data")
+            if (data.optJSONArray("customers") == null || data.optJSONArray("orders") == null) {
+                throw IllegalStateException("invalid secure profile data")
+            }
             JSONObject().put("available", true).put("backend", "AndroidKeyStore").put("data", data).toString()
         } catch (error: Exception) {
             BrowserDiagnostics.record(this, "secure-profile-data-read", error.javaClass.simpleName, error.message)
@@ -300,7 +300,11 @@ class MainActivity : Activity() {
             val customers = data.optJSONArray("customers") ?: return false
             val orders = data.optJSONArray("orders") ?: return false
             if (customers.length() > 5000 || orders.length() > 5000) return false
-            val plain = JSONObject().put("customers", customers).put("orders", orders).toString()
+            for (key in listOf("groups", "notices", "history", "downloads")) {
+                if (data.has(key) && data.optJSONArray(key) == null) return false
+            }
+            if (data.has("preferences") && data.optJSONObject("preferences") == null) return false
+            val plain = JSONObject(data.toString()).put("version", 2).toString()
             if (plain.toByteArray(Charsets.UTF_8).size > 10 * 1024 * 1024) return false
             val id = activeSecureProfileId()
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -308,7 +312,7 @@ class MainActivity : Activity() {
             cipher.updateAAD(id.toByteArray(StandardCharsets.UTF_8))
             val ciphertext = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
             val envelope = JSONObject()
-                .put("version", 1)
+                .put("version", 2)
                 .put("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
                 .put("ciphertext", Base64.encodeToString(ciphertext, Base64.NO_WRAP))
             val temporary = File(file.parentFile, file.name + ".tmp")
