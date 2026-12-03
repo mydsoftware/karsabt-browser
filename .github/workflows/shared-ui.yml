@@ -22,6 +22,8 @@ jobs:
           node --check apps/desktop/src/main.cjs
           node --check apps/desktop/src/preload.cjs
           node --check apps/desktop/scripts/copy-ui.cjs
+      - name: آزمون یکپارچگی امنیت پروفایل و پشتیبان
+        run: node scripts/security-smoke.cjs
       - name: نصب وابستگی‌های رابط
         run: npm install
         working-directory: apps/shared-ui
