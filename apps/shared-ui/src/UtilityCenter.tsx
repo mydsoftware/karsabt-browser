@@ -30,7 +30,7 @@ function saveBlob(bytes: Uint8Array, filename: string) {
   anchor.download = filename;
   anchor.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 30000);
-  return URL.createObjectURL(blob);
+  return url;
 }
 
 export default function UtilityCenter({ onPrint, onScan, onCalendar }: Props) {
