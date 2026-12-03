@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { decryptBackupEnvelope, encryptBackupPayload } from './backup-crypto.mjs';
+import UtilityCenter from './UtilityCenter';
 import {
   ArrowRight, ArrowLeft, RotateCw, Home, Search, Plus, Grid2X2, BriefcaseBusiness, History,
   FileText, Users, Settings, ShieldCheck, Sparkles, Download, Printer, Clock3,
@@ -16,7 +17,7 @@ type BookmarkItem = { id: string; title: string; url: string; description?: stri
 type BookmarkGroup = { id: string; title: string; icon: string; items: BookmarkItem[] };
 type Notice = { id: string; title: string; body: string; category: string; date: string; read: boolean; priority: 'normal' | 'high'; remindAt?: string; notified?: boolean };
 type HistoryEntry = { id: string; url: string; title: string; visitedAt: string };
-type DownloadEntry = { id: string; url: string; filename: string; state: 'progressing' | 'completed' | 'interrupted' | 'cancelled'; receivedBytes: number; totalBytes: number; savePath?: string; startedAt: string };
+type DownloadEntry = { id: string; url: string; filename: string; state: 'progressing' | 'completed' | 'interrupted' | 'cancelled'; receivedBytes: number; totalBytes: number; speedBps?: number; remainingSeconds?: number | null; savePath?: string; startedAt: string };
 type Customer = { id: string; name: string; phone: string; notes: string; createdAt: string };
 type ServiceOrder = { id: string; customerId: string; service: string; amount: number; status: 'new' | 'in-progress' | 'done' | 'cancelled'; createdAt: string };
 
@@ -24,6 +25,8 @@ declare global {
   interface Window {
     cafeBrowser?: {
       printPage?: () => Promise<boolean>;
+      printDocument?: () => Promise<boolean>;
+      openScanner?: () => Promise<boolean>;
       getUpdateState?: () => Promise<{status:string;version:string;currentVersion:string;supported:boolean;message:string;percent:number}|null>;
       checkForUpdates?: () => Promise<boolean>;
       downloadUpdate?: () => Promise<boolean>;
@@ -89,30 +92,79 @@ function readStoredTabs(): Tab[] {
 }
 
 const defaultGroups: BookmarkGroup[] = [
-  { id: 'registration', title: 'ثبت‌نام آزمون‌ها و آموزش', icon: 'graduation', items: [
-    { id: 'sanjesh', title: 'سازمان سنجش', url: 'https://www.sanjesh.org', description: 'آزمون‌ها و پذیرش دانشجو', pinned: true },
-    { id: 'azmoon', title: 'مرکز آزمون دانشگاه آزاد', url: 'https://azmoon.org', description: 'آزمون و پذیرش دانشگاه آزاد' }
+  { id: 'government', title: 'خدمات دولت و مجوزها', icon: 'landmark', items: [
+    { id: 'mygov', title: 'پنجره ملی خدمات دولت', url: 'https://my.gov.ir', description: 'خدمات یکپارچه دولت', pinned: true },
+    { id: 'mojavez', title: 'درگاه ملی مجوزها', url: 'https://mojavez.ir', description: 'درخواست و پیگیری مجوزهای کسب‌وکار', pinned: true },
+    { id: 'iran-gov', title: 'پایگاه اطلاع‌رسانی دولت', url: 'https://dolat.ir', description: 'اخبار و اطلاعیه‌های دولت' },
+    { id: 'epl', title: 'پنجره واحد خدمات الکترونیک', url: 'https://iran.gov.ir', description: 'درگاه خدمات و اطلاعات عمومی' }
   ]},
-  { id: 'appointments', title: 'نوبت‌دهی اینترنتی', icon: 'calendar', items: [
-    { id: 'mygov', title: 'پنجره ملی خدمات دولت', url: 'https://my.gov.ir', description: 'دسترسی به خدمات یکپارچه دولت', pinned: true },
-    { id: 'nobat', title: 'سامانه‌های نوبت‌دهی', url: 'https://my.gov.ir', description: 'برای افزودن سامانه‌های پرکاربرد خودتان ویرایش کنید' }
-  ]},
-  { id: 'government', title: 'خدمات دولتی و اداری', icon: 'landmark', items: [
-    { id: 'mygov2', title: 'پنجره ملی خدمات دولت', url: 'https://my.gov.ir', description: 'خدمات الکترونیکی دولت' },
-    { id: 'mojavez', title: 'درگاه ملی مجوزها', url: 'https://mojavez.ir', description: 'درخواست و پیگیری مجوزها', pinned: true }
-  ]},
-  { id: 'business', title: 'کسب‌وکار، ثبت و مالیات', icon: 'business', items: [
-    { id: 'ssaa', title: 'سازمان ثبت اسناد و املاک', url: 'https://ssaa.ir', description: 'خدمات ثبتی' },
+  { id: 'business', title: 'ثبت، مالیات و کسب‌وکار', icon: 'business', items: [
+    { id: 'ssaa', title: 'سازمان ثبت اسناد و املاک', url: 'https://ssaa.ir', description: 'خدمات ثبتی و اسناد رسمی' },
+    { id: 'company-registration', title: 'سامانه ثبت شرکت‌ها', url: 'https://irsherkat.ssaa.ir', description: 'ثبت تأسیس و تغییرات شرکت‌ها' },
     { id: 'tax', title: 'سازمان امور مالیاتی', url: 'https://tax.gov.ir', description: 'خدمات و پرونده مالیاتی', pinned: true },
-    { id: 'tamin', title: 'تأمین اجتماعی', url: 'https://tamin.ir', description: 'خدمات بیمه‌ای' }
+    { id: 'my-tax', title: 'درگاه ملی خدمات مالیاتی', url: 'https://my.tax.gov.ir', description: 'ورود به پرونده و خدمات مالیاتی' },
+    { id: 'tamin', title: 'تأمین اجتماعی', url: 'https://tamin.ir', description: 'خدمات بیمه‌ای و سوابق' },
+    { id: 'eservices-tamin', title: 'خدمات غیرحضوری تأمین اجتماعی', url: 'https://eservices.tamin.ir', description: 'بیمه‌شدگان و کارفرمایان' },
+    { id: 'khodnevis', title: 'سامانه خودنویس', url: 'https://khodnevis.mrud.ir', description: 'تنظیم و ثبت قراردادهای ملکی' },
+    { id: 'iranamlaak', title: 'سامانه املاک و اسکان', url: 'https://amlak.mrud.ir', description: 'ثبت اطلاعات املاک و سکونت' }
   ]},
-  { id: 'legal', title: 'خدمات قضایی', icon: 'file', items: [
-    { id: 'adliran', title: 'درگاه خدمات الکترونیک قضایی', url: 'https://adliran.ir', description: 'خدمات قضایی و ثنا' }
+  { id: 'legal', title: 'خدمات قضایی و حقوقی', icon: 'file', items: [
+    { id: 'adliran', title: 'درگاه خدمات قضایی', url: 'https://adliran.ir', description: 'خدمات الکترونیک قضایی و ثنا', pinned: true },
+    { id: 'sana', title: 'سامانه ثنا', url: 'https://sana.adliran.ir', description: 'ثبت‌نام و احراز هویت ثنا' },
+    { id: 'eblagh', title: 'سامانه ابلاغ الکترونیک', url: 'https://eblagh.adliran.ir', description: 'مشاهده ابلاغیه‌های قضایی' }
   ]},
-  { id: 'transport', title: 'خودرو و راهور', icon: 'car', items: [
-    { id: 'rahvar', title: 'پلیس راهور', url: 'https://rahvar120.ir', description: 'خدمات راهنمایی و رانندگی' }
+  { id: 'registration', title: 'آموزش و آزمون‌ها', icon: 'graduation', items: [
+    { id: 'sanjesh', title: 'سازمان سنجش آموزش کشور', url: 'https://www.sanjesh.org', description: 'آزمون‌ها و پذیرش دانشجو', pinned: true },
+    { id: 'azmoon', title: 'مرکز آزمون دانشگاه آزاد', url: 'https://azmoon.org', description: 'آزمون و پذیرش دانشگاه آزاد' },
+    { id: 'medu', title: 'وزارت آموزش و پرورش', url: 'https://medu.gov.ir', description: 'خدمات و اطلاعیه‌های آموزش‌وپرورش' },
+    { id: 'edu', title: 'وزارت علوم', url: 'https://msrt.ir', description: 'اطلاعیه‌ها و خدمات آموزش عالی' }
+  ]},
+  { id: 'appointments', title: 'نوبت‌دهی و سلامت', icon: 'health', items: [
+    { id: 'mygov-health', title: 'پنجره ملی خدمات دولت', url: 'https://my.gov.ir', description: 'دسترسی به خدمات عمومی دولت' },
+    { id: 'salamat', title: 'سامانه سلامت ایرانیان', url: 'https://salamat.gov.ir', description: 'درگاه خدمات سلامت' },
+    { id: 'behdasht', title: 'وزارت بهداشت', url: 'https://behdasht.gov.ir', description: 'اطلاعیه‌ها و خدمات سلامت' }
+  ]},
+  { id: 'transport', title: 'خودرو، راهور و حمل‌ونقل', icon: 'car', items: [
+    { id: 'rahvar', title: 'پلیس راهور ۱۲۰', url: 'https://rahvar120.ir', description: 'خدمات راهنمایی و رانندگی', pinned: true },
+    { id: 'sakha', title: 'سامانه سخا', url: 'https://sakha.epolice.ir', description: 'خدمات انتظامی و احراز هویت' },
+    { id: 'post', title: 'شرکت ملی پست', url: 'https://post.ir', description: 'رهگیری مرسولات و خدمات پستی' }
+  ]},
+  { id: 'banking', title: 'بانک و پرداخت', icon: 'business', items: [
+    { id: 'bank-melli', title: 'بانک ملی ایران', url: 'https://bmi.ir', description: 'درگاه رسمی بانک ملی' },
+    { id: 'bank-sepah', title: 'بانک سپه', url: 'https://banksepah.ir', description: 'درگاه رسمی بانک سپه' },
+    { id: 'shaparak', title: 'شبکه پرداخت شاپرک', url: 'https://shaparak.ir', description: 'اطلاعات و نظارت بر پرداخت الکترونیک' }
+  ]},
+  { id: 'utilities', title: 'خدمات عمومی و ارتباطی', icon: 'landmark', items: [
+    { id: 'ncr', title: 'سازمان ثبت احوال', url: 'https://www.sabteahval.ir', description: 'خدمات هویتی و ثبت احوال' },
+    { id: 'hamrah', title: 'همراه اول', url: 'https://mci.ir', description: 'خدمات مشترکان همراه اول' },
+    { id: 'irancell', title: 'ایرانسل', url: 'https://irancell.ir', description: 'خدمات مشترکان ایرانسل' },
+    { id: 'postbank', title: 'پست بانک ایران', url: 'https://www.postbank.ir', description: 'خدمات بانکی و شعب' }
+  ]},
+  { id: 'marketplaces', title: 'خرید، فروش و خدمات آنلاین', icon: 'business', items: [
+    { id: 'divar', title: 'دیوار', url: 'https://divar.ir', description: 'آگهی‌های خرید، فروش و خدمات', pinned: true },
+    { id: 'sheypoor', title: 'شیپور', url: 'https://www.sheypoor.com', description: 'بازار آگهی‌های آنلاین' },
+    { id: 'digikala', title: 'دیجی‌کالا', url: 'https://www.digikala.com', description: 'خرید اینترنتی کالا' },
+    { id: 'torob', title: 'ترب', url: 'https://torob.com', description: 'مقایسه قیمت کالاها' },
+    { id: 'snapp', title: 'اسنپ', url: 'https://snapp.ir', description: 'خدمات حمل‌ونقل و سفارش آنلاین' },
+    { id: 'tapsi', title: 'تپسی', url: 'https://tapsi.ir', description: 'خدمات درخواست خودرو' }
+  ]},
+  { id: 'calendar', title: 'تقویم و زمان', icon: 'calendar', items: [
+    { id: 'timeir', title: 'تقویم رسمی Time.ir', url: 'https://www.time.ir', description: 'تاریخ شمسی، مناسبت‌ها و تعطیلات', pinned: true }
   ]}
 ];
+
+function mergeDefaultGroups(savedGroups: BookmarkGroup[]): BookmarkGroup[] {
+  if (!Array.isArray(savedGroups)) return defaultGroups;
+  const merged = savedGroups.map(group => {
+    const defaults = defaultGroups.find(item => item.id === group.id);
+    if (!defaults || !Array.isArray(group.items)) return group;
+    const known = new Set(group.items.map(item => item.id));
+    return { ...group, items: [...group.items, ...defaults.items.filter(item => !known.has(item.id))] };
+  });
+  const knownGroups = new Set(merged.map(group => group.id));
+  for (const group of defaultGroups) if (!knownGroups.has(group.id)) merged.push(group);
+  return merged;
+}
 
 const iconFor = (name: string) => {
   const props = { size: 18, strokeWidth: 1.8 };
@@ -129,10 +181,20 @@ const iconFor = (name: string) => {
 
 function readStoredGroups(): BookmarkGroup[] {
   try {
-    const raw = localStorage.getItem(scopedStorageKey('karsabt.bookmarkGroups'));
-    if (raw) return JSON.parse(raw) as BookmarkGroup[];
-  } catch { /* use built-in defaults */ }
-  return defaultGroups;
+    const storageKey = scopedStorageKey('karsabt.bookmarkGroups');
+    const raw = localStorage.getItem(storageKey);
+    if (!raw) { localStorage.setItem(scopedStorageKey('karsabt.catalogVersion'), '2'); return defaultGroups; }
+    const saved = JSON.parse(raw) as BookmarkGroup[];
+    if (!Array.isArray(saved)) return defaultGroups;
+    const versionKey = scopedStorageKey('karsabt.catalogVersion');
+    if (localStorage.getItem(versionKey) !== '2') {
+      const merged = mergeDefaultGroups(saved);
+      localStorage.setItem(storageKey, JSON.stringify(merged));
+      localStorage.setItem(versionKey, '2');
+      return merged;
+    }
+    return saved;
+  } catch { return defaultGroups; }
 }
 
 function readStoredHistory(): HistoryEntry[] {
@@ -149,6 +211,20 @@ function readStoredDownloads(): DownloadEntry[] {
     if (!Array.isArray(items)) return [];
     return items.slice(0, 500).map(item => item.state === 'progressing' ? { ...item, state: 'interrupted' } : item);
   } catch { return []; }
+}
+
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return '۰ بایت';
+  if (bytes < 1024) return Math.round(bytes).toLocaleString('fa-IR') + ' بایت';
+  const units = ['KB', 'MB', 'GB', 'TB']; let value = bytes / 1024; let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
+  return value.toFixed(value >= 100 ? 0 : 1) + ' ' + units[unit];
+}
+function formatDuration(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return '—';
+  if (seconds < 60) return Math.ceil(seconds).toLocaleString('fa-IR') + ' ثانیه';
+  if (seconds < 3600) return Math.floor(seconds / 60).toLocaleString('fa-IR') + ' دقیقه';
+  return Math.floor(seconds / 3600).toLocaleString('fa-IR') + ' ساعت و ' + Math.floor((seconds % 3600) / 60).toLocaleString('fa-IR') + ' دقیقه';
 }
 
 function readStoredNotices(): Notice[] {
@@ -336,7 +412,7 @@ export default function App() {
           const normalized = {
             customers: Array.isArray(saved.customers) ? saved.customers : [],
             orders: Array.isArray(saved.orders) ? saved.orders : [],
-            groups: Array.isArray(saved.groups) ? saved.groups : [],
+            groups: mergeDefaultGroups(Array.isArray(saved.groups) ? saved.groups : []),
             notices: Array.isArray(saved.notices) ? saved.notices : [],
             history: Array.isArray(saved.history) ? saved.history : [],
             downloads: Array.isArray(saved.downloads) ? saved.downloads : [],
@@ -909,7 +985,7 @@ export default function App() {
   );
 
   const sectionTitles: Record<string, string> = {
-    services: 'خدمات کافی‌نت',
+    services: 'خدمات کافی‌نت', tools: 'ابزارهای PDF و چاپ', calendar: 'تقویم رسمی',
     'profile-tabs': 'مدیریت تب‌های پروفایل', customers: 'مدیریت مشتریان', orders: 'مدیریت سفارش‌ها',
     documents: 'مدیریت اسناد', assistant: 'دستیار هوشمند', settings: 'تنظیمات',
     notices: 'مرکز اعلان‌ها', bookmarks: 'مدیریت بوکمارک‌ها', history: 'تاریخچه بازدیدها', downloads: 'مدیریت دانلودها'
@@ -1176,6 +1252,8 @@ export default function App() {
         <button onClick={() => nav('customers')}><Users/>مشتریان</button>
         <button onClick={() => nav('orders')}><BriefcaseBusiness/>سفارش‌ها</button>
         <button onClick={() => nav('documents')}><FileText/>مدیریت اسناد</button>
+        <button className={section === 'tools' ? 'active' : ''} onClick={() => nav('tools')}><Printer/>ابزار PDF و چاپ</button>
+        <button onClick={() => void navigate('https://www.time.ir/')}><CalendarDays/>تقویم رسمی time.ir</button>
         <div className="side-bottom">
           <button onClick={() => nav('assistant')}><Sparkles/>دستیار هوشمند</button>
           <button onClick={() => nav('settings')}><Settings/>تنظیمات</button>
@@ -1221,7 +1299,7 @@ export default function App() {
             <div className="widgets-toolbar"><div><b>ابزارک‌های من</b><small>یادداشت‌ها و کارهای روزانه، ذخیره‌شده در همین پروفایل</small></div><button className="outline-btn" type="button" onClick={() => setShowWidgetPicker(value => !value)}><SlidersHorizontal size={14}/> مدیریت ابزارک‌ها</button></div>
             {showWidgetPicker && <div className="widget-picker"><span>نمایش ابزارک‌ها:</span>{([{id:'notes',label:'یادداشت سریع'},{id:'tasks',label:'کارهای امروز'},{id:'calendar',label:'تقویم روزانه'}] as const).map(item => <label key={item.id}><input type="checkbox" checked={Boolean(widgetVisibility[item.id])} onChange={event => setWidgetVisibility(old => ({...old,[item.id]:event.target.checked}))}/>{item.label}</label>)}</div>}
             <div className="widget-grid">
-              {widgetVisibility.calendar && <article className="dashboard-widget calendar-widget"><div className="widget-title"><CalendarDays size={17}/><b>امروز</b></div><strong>{new Intl.DateTimeFormat('fa-IR',{day:'numeric'}).format(now)}</strong><span>{new Intl.DateTimeFormat('fa-IR',{weekday:'long',month:'long',year:'numeric'}).format(now)}</span><small>{new Intl.DateTimeFormat('en-US',{dateStyle:'full'}).format(now)}</small></article>}
+              {widgetVisibility.calendar && <article className="dashboard-widget calendar-widget"><div className="widget-title"><CalendarDays size={17}/><b>امروز</b></div><strong>{new Intl.DateTimeFormat('fa-IR',{day:'numeric'}).format(now)}</strong><span>{new Intl.DateTimeFormat('fa-IR',{weekday:'long',month:'long',year:'numeric'}).format(now)}</span><small>{new Intl.DateTimeFormat('en-US',{dateStyle:'full'}).format(now)}</small><button className="calendar-link" onClick={() => void navigate('https://www.time.ir/')}>نمایش تقویم رسمی و مناسبت‌ها در time.ir</button></article>}
               {widgetVisibility.notes && <article className="dashboard-widget"><div className="widget-title"><FileText size={17}/><b>یادداشت سریع</b></div><textarea aria-label="یادداشت سریع" value={dashboardNote} onChange={event => setDashboardNote(event.target.value)} placeholder="یادداشت یا نکته‌ای برای خودتان بنویسید..." /></article>}
               {widgetVisibility.tasks && <article className="dashboard-widget"><div className="widget-title"><Check size={17}/><b>کارهای امروز</b><span>{dailyTasks.filter(task => !task.done).length} باقی‌مانده</span></div><form className="widget-task-form" onSubmit={event => {event.preventDefault();const text=taskDraft.trim();if(!text)return;setDailyTasks(old=>[{id:crypto.randomUUID(),text,done:false},...old].slice(0,30));setTaskDraft('');}}><input value={taskDraft} onChange={event => setTaskDraft(event.target.value)} placeholder="افزودن کار جدید..."/><button type="submit" aria-label="افزودن کار"><Plus size={16}/></button></form><div className="widget-task-list">{dailyTasks.map(task=><label key={task.id}><input type="checkbox" checked={task.done} onChange={event=>setDailyTasks(old=>old.map(item=>item.id===task.id?{...item,done:event.target.checked}:item))}/><span className={task.done?'done':''}>{task.text}</span><button type="button" aria-label="حذف کار" onClick={()=>setDailyTasks(old=>old.filter(item=>item.id!==task.id))}><X size={13}/></button></label>)}</div></article>}
             </div>
@@ -1273,7 +1351,8 @@ export default function App() {
           {showBookmarkForm && <div className="modal-backdrop" onClick={() => setShowBookmarkForm(false)}><form className="dialog" onSubmit={addBookmark} onClick={e => e.stopPropagation()}><div className="dialog-head"><b>{editingBookmark ? 'ویرایش سامانه' : 'افزودن سامانه'}</b><button type="button" onClick={() => setShowBookmarkForm(false)}><X/></button></div><label>نام سامانه<input autoFocus value={bookmarkTitle} onChange={e => setBookmarkTitle(e.target.value)} required/></label><label>نشانی اینترنتی<input value={bookmarkUrl} onChange={e => setBookmarkUrl(e.target.value)} required placeholder="https://example.ir"/></label><label>دسته‌بندی<select value={bookmarkGroup} onChange={e => setBookmarkGroup(e.target.value)}>{groups.map(g => <option value={g.id} key={g.id}>{g.title}</option>)}</select></label><button className="primary-btn">{editingBookmark ? 'ذخیره تغییرات' : 'ذخیره سامانه'}</button></form></div>}
           {showGroupForm && <div className="modal-backdrop" onClick={() => setShowGroupForm(false)}><form className="dialog" onSubmit={addGroup} onClick={e => e.stopPropagation()}><div className="dialog-head"><b>ایجاد دسته‌بندی</b><button type="button" onClick={() => setShowGroupForm(false)}><X/></button></div><label>عنوان دسته<input autoFocus value={groupTitle} onChange={e => setGroupTitle(e.target.value)} required placeholder="مثلاً خدمات بانکی"/></label><button className="primary-btn">ایجاد دسته</button></form></div>}
         </div>}
-        {section !== 'home' && section !== 'browser' && section !== 'notices' && section !== 'bookmarks' && section !== 'services' && section !== 'history' && section !== 'downloads' && section !== 'profile-tabs' && section !== 'settings' && section !== 'customers' && section !== 'orders' && <div className="module-placeholder"><div className="module-icon"><Sparkles/></div><h2>{sectionTitles[section] || (section === 'downloads' ? 'مدیریت دانلودها' : section === 'tools' ? 'ابزارهای کافی‌نت' : 'بخش جدید')}</h2><p>این بخش در نقشه توسعه قرار دارد و هنوز به ماژول عملیاتی متصل نشده است.</p><span className="status-pill">در حال توسعه</span></div>}
+        {section !== 'home' && section !== 'browser' && section !== 'notices' && section !== 'bookmarks' && section !== 'services' && section !== 'history' && section !== 'downloads' && section !== 'profile-tabs' && section !== 'settings' && section !== 'customers' && section !== 'orders' && section !== 'tools' && <div className="module-placeholder"><div className="module-icon"><Sparkles/></div><h2>{sectionTitles[section] || (section === 'downloads' ? 'مدیریت دانلودها' : section === 'tools' ? 'ابزارهای کافی‌نت' : 'بخش جدید')}</h2><p>این بخش در نقشه توسعه قرار دارد و هنوز به ماژول عملیاتی متصل نشده است.</p><span className="status-pill">در حال توسعه</span></div>}
+        {section === 'tools' && <UtilityCenter onPrint={async () => { if (window.cafeBrowser?.printDocument) await window.cafeBrowser.printDocument(); else window.print(); }} onScan={async () => { const opened = await window.cafeBrowser?.openScanner?.(); if (!opened) window.alert('برنامه اسکن سیستم در دسترس نیست؛ از گزینه اسکن با دوربین استفاده کنید.'); }} onCalendar={() => void navigate('https://www.time.ir/')} />}
         {section === 'customers' && <div className="module-view">
           <div className="page-heading"><div><span className="eyebrow-dark">مدیریت ارتباط با مشتری</span><h1>مشتریان</h1><p>اطلاعات تماس، یادداشت‌ها و تعداد سفارش‌های هر مشتری در این دستگاه نگهداری می‌شود.</p></div><button className="primary-btn" onClick={() => setShowCustomerForm(true)}><Plus size={16}/> مشتری جدید</button></div>
           {secureDataMessage && <div className="secure-data-notice" role="status">{secureDataMessage}</div>}
@@ -1345,7 +1424,7 @@ export default function App() {
         </div>}
         {section === 'downloads' && <div className="module-view">
           <div className="page-heading"><div><span className="eyebrow-dark">مدیریت فایل‌ها</span><h1>دانلودها</h1><p>سوابق دانلود روی همین دستگاه ذخیره می‌شوند و پس از اجرای مجدد باقی می‌مانند</p></div><button className="outline-btn" onClick={() => setDownloads([])}><Trash2 size={16}/> پاک‌سازی فهرست</button></div>
-          <div className="download-list">{downloads.length ? downloads.map(item => <article className="download-item" key={item.id}><div className="download-icon"><Download size={19}/></div><div className="download-copy"><b>{item.filename}</b><small dir="ltr">{item.url}</small><div className="download-progress"><span style={{ width: item.totalBytes > 0 ? Math.min(100, item.receivedBytes / item.totalBytes * 100) + '%' : item.state === 'completed' ? '100%' : '0%' }}/></div><small>{item.state === 'completed' ? 'تکمیل شد' : item.state === 'interrupted' ? 'متوقف شد' : item.state === 'cancelled' ? 'لغو شد' : 'در حال دریافت'} · {item.totalBytes > 0 ? Math.round(item.receivedBytes / item.totalBytes * 100) + '%' : 'در حال دریافت اطلاعات حجم'}</small></div>{item.state === 'completed' && item.savePath && <button className="text-btn" onClick={() => void window.cafeBrowser?.openDownload?.(item.id, item.savePath)}>بازکردن فایل</button>}{item.state === 'progressing' && <button className="icon-btn danger" title="لغو دانلود" onClick={() => void window.cafeBrowser?.cancelDownload?.(item.id)}><X size={15}/></button>}</article>) : <div className="empty-state large"><Download size={28}/><b>هنوز فایلی دانلود نشده است</b><p>دانلود فایل از صفحات وب در این بخش نمایش داده می‌شود.</p></div>}</div>
+          <div className="download-list">{downloads.length ? downloads.map(item => <article className="download-item" key={item.id}><div className="download-icon"><Download size={19}/></div><div className="download-copy"><b>{item.filename}</b><small dir="ltr">{item.url}</small><div className="download-progress"><span style={{ width: item.totalBytes > 0 ? Math.min(100, item.receivedBytes / item.totalBytes * 100) + '%' : item.state === 'completed' ? '100%' : '0%' }}/></div><small>{item.state === 'completed' ? 'تکمیل شد' : item.state === 'interrupted' ? 'متوقف شد' : item.state === 'cancelled' ? 'لغو شد' : 'در حال دریافت'} · {item.totalBytes > 0 ? Math.round(item.receivedBytes / item.totalBytes * 100).toLocaleString('fa-IR') + '٪' : 'در حال دریافت اطلاعات حجم'}</small><small>{formatBytes(item.receivedBytes)} از {item.totalBytes > 0 ? formatBytes(item.totalBytes) : 'حجم نامشخص'}{item.state === 'progressing' && item.speedBps ? ' · سرعت ' + formatBytes(item.speedBps) + '/s' + (item.remainingSeconds != null ? ' · حدود ' + formatDuration(item.remainingSeconds) + ' باقی‌مانده' : '') : ''}</small></div>{item.state === 'completed' && item.savePath && <button className="text-btn" onClick={() => void window.cafeBrowser?.openDownload?.(item.id, item.savePath)}>بازکردن فایل</button>}{item.state === 'progressing' && <button className="icon-btn danger" title="لغو دانلود" onClick={() => void window.cafeBrowser?.cancelDownload?.(item.id)}><X size={15}/></button>}</article>) : <div className="empty-state large"><Download size={28}/><b>هنوز فایلی دانلود نشده است</b><p>دانلود فایل از صفحات وب در این بخش نمایش داده می‌شود.</p></div>}</div>
         </div>}
         {section === 'history' && <div className="module-view">
           <div className="page-heading"><div><span className="eyebrow-dark">سوابق مرور وب</span><h1>تاریخچه بازدیدها</h1><p>نشانی‌هایی که از طریق نوار آدرس یا میانبرهای مرورگر باز کرده‌اید، روی همین دستگاه ذخیره می‌شوند.</p></div><button className="outline-btn" onClick={() => { if (confirm('تمام تاریخچه بازدیدها پاک شود؟')) setHistory([]); }}><Trash2 size={16}/> پاک‌سازی تاریخچه</button></div>

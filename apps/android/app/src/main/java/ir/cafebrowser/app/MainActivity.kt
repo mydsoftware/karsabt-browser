@@ -38,8 +38,11 @@ class MainActivity : Activity() {
     private lateinit var assetLoader: WebViewAssetLoader
     private val browserViews = linkedMapOf<String, WebView>()
     private var activeTabId: String? = null
+    private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
+    private val fileChooserRequestCode = 7412
     private val downloadManager by lazy { getSystemService(DOWNLOAD_SERVICE) as DownloadManager }
     private val activeDownloads = linkedMapOf<Long, Triple<String, String, String>>()
+    private val downloadSamples = linkedMapOf<Long, Pair<Long, Long>>()
     private val downloadHandler = Handler(Looper.getMainLooper())
     private val downloadPoller = object : Runnable {
         override fun run() {
@@ -59,8 +62,23 @@ class MainActivity : Activity() {
                         DownloadManager.STATUS_PAUSED -> "interrupted"
                         else -> "progressing"
                     }
-                    emitUiEvent("karsabt-download", JSONObject().put("id", id.toString()).put("url", meta.first).put("filename", meta.second).put("state", state).put("receivedBytes", received).put("totalBytes", total).put("startedAt", meta.third))
-                    if (status == DownloadManager.STATUS_SUCCESSFUL || status == DownloadManager.STATUS_FAILED) activeDownloads.remove(id)
+                    val now = System.currentTimeMillis()
+                    val previous = downloadSamples[id]
+                    val elapsedMs = previous?.let { now - it.second } ?: 0L
+                    val speedBps = if (state == "progressing" && previous != null && elapsedMs > 0) {
+                        (((received - previous.first).coerceAtLeast(0L) * 1000L) / elapsedMs)
+                    } else 0L
+                    val remainingSeconds = if (speedBps > 0 && total > received) (total - received + speedBps - 1) / speedBps else -1L
+                    downloadSamples[id] = received to now
+                    val payload = JSONObject().put("id", id.toString()).put("url", meta.first).put("filename", meta.second)
+                        .put("state", state).put("receivedBytes", received).put("totalBytes", total)
+                        .put("speedBps", speedBps).put("startedAt", meta.third)
+                    if (remainingSeconds >= 0) payload.put("remainingSeconds", remainingSeconds)
+                    emitUiEvent("karsabt-download", payload)
+                    if (status == DownloadManager.STATUS_SUCCESSFUL || status == DownloadManager.STATUS_FAILED) {
+                        activeDownloads.remove(id)
+                        downloadSamples.remove(id)
+                    }
                 }
             }
             if (activeDownloads.isNotEmpty()) downloadHandler.postDelayed(this, 500)
@@ -75,6 +93,12 @@ class MainActivity : Activity() {
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
         uiView = createWebView()
+        uiView.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(view: WebView?, callback: ValueCallback<Array<Uri>>?, params: WebChromeClient.FileChooserParams?): Boolean {
+                if (callback == null || params == null) return false
+                return showFileChooser(callback, params)
+            }
+        }
         uiView.settings.allowFileAccess = false
         uiView.settings.allowUniversalAccessFromFileURLs = false
         uiView.addJavascriptInterface(CafeBridge(), "AndroidCafeBrowser")
@@ -113,6 +137,7 @@ class MainActivity : Activity() {
                     "showBrowser: (v,id) => Promise.resolve(AndroidCafeBrowser.showBrowser(v,id === undefined ? '' : String(id)))," +
                     "openPrivateBrowser: () => Promise.resolve(AndroidCafeBrowser.openPrivateBrowser())," +
                     "printPage: () => Promise.resolve(AndroidCafeBrowser.printPage())," +
+                    "printDocument: () => Promise.resolve(AndroidCafeBrowser.printPage())," +
                     "clearSiteData: () => Promise.resolve(AndroidCafeBrowser.clearSiteData())," +
                     "readDiagnostics: () => Promise.resolve(AndroidCafeBrowser.readDiagnostics())," +
                     "clearDiagnostics: () => Promise.resolve(AndroidCafeBrowser.clearDiagnostics())," +
@@ -134,6 +159,28 @@ class MainActivity : Activity() {
         root.addView(progress, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 5))
         setContentView(root)
         uiView.loadUrl("https://appassets.androidplatform.net/assets/web/index.html")
+    }
+
+    private fun showFileChooser(callback: ValueCallback<Array<Uri>>, params: WebChromeClient.FileChooserParams): Boolean {
+        fileChooserCallback?.onReceiveValue(null)
+        fileChooserCallback = callback
+        return try {
+            startActivityForResult(params.createIntent(), fileChooserRequestCode)
+            true
+        } catch (_: Exception) {
+            fileChooserCallback = null
+            false
+        }
+    }
+
+    @Deprecated("Deprecated in Android")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == fileChooserRequestCode) {
+            val result = if (resultCode == RESULT_OK) WebChromeClient.FileChooserParams.parseResult(resultCode, data) else null
+            fileChooserCallback?.onReceiveValue(result)
+            fileChooserCallback = null
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -163,6 +210,10 @@ class MainActivity : Activity() {
         browserViews[id]?.let { return it }
         val view = createWebView()
         view.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(webView: WebView?, callback: ValueCallback<Array<Uri>>?, params: WebChromeClient.FileChooserParams?): Boolean {
+                if (callback == null || params == null) return false
+                return showFileChooser(callback, params)
+            }
             override fun onPermissionRequest(request: android.webkit.PermissionRequest?) {
                 sitePermissions.onPermissionRequest(request)
             }
@@ -231,6 +282,7 @@ class MainActivity : Activity() {
             CookieManager.getInstance().getCookie(url)?.let { request.addRequestHeader("Cookie", it) }
             val id = downloadManager.enqueue(request)
             activeDownloads[id] = Triple(url, filename, java.time.Instant.now().toString())
+            downloadSamples[id] = 0L to System.currentTimeMillis()
             downloadHandler.removeCallbacks(downloadPoller)
             downloadPoller.run()
         }

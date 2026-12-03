@@ -2,6 +2,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('cafeBrowser', Object.freeze({
   printPage: () => ipcRenderer.invoke('browser:print-page'),
+  printDocument: () => ipcRenderer.invoke('browser:print-document'),
+  openScanner: () => ipcRenderer.invoke('browser:scanner-open'),
   getUpdateState: () => ipcRenderer.invoke('browser:update-state'),
   checkForUpdates: () => ipcRenderer.invoke('browser:update-check'),
   downloadUpdate: () => ipcRenderer.invoke('browser:update-download'),
