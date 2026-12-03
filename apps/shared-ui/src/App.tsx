@@ -100,10 +100,12 @@ const defaultGroups: BookmarkGroup[] = [
   ]},
   { id: 'business', title: 'ثبت، مالیات و کسب‌وکار', icon: 'business', items: [
     { id: 'ssaa', title: 'سازمان ثبت اسناد و املاک', url: 'https://ssaa.ir', description: 'خدمات ثبتی و اسناد رسمی' },
+    { id: 'company-registration', title: 'سامانه ثبت شرکت‌ها', url: 'https://irsherkat.ssaa.ir', description: 'ثبت تأسیس و تغییرات شرکت‌ها' },
     { id: 'tax', title: 'سازمان امور مالیاتی', url: 'https://tax.gov.ir', description: 'خدمات و پرونده مالیاتی', pinned: true },
     { id: 'my-tax', title: 'درگاه ملی خدمات مالیاتی', url: 'https://my.tax.gov.ir', description: 'ورود به پرونده و خدمات مالیاتی' },
     { id: 'tamin', title: 'تأمین اجتماعی', url: 'https://tamin.ir', description: 'خدمات بیمه‌ای و سوابق' },
     { id: 'eservices-tamin', title: 'خدمات غیرحضوری تأمین اجتماعی', url: 'https://eservices.tamin.ir', description: 'بیمه‌شدگان و کارفرمایان' },
+    { id: 'khodnevis', title: 'سامانه خودنویس', url: 'https://khodnevis.mrud.ir', description: 'تنظیم و ثبت قراردادهای ملکی' },
     { id: 'iranamlaak', title: 'سامانه املاک و اسکان', url: 'https://amlak.mrud.ir', description: 'ثبت اطلاعات املاک و سکونت' }
   ]},
   { id: 'legal', title: 'خدمات قضایی و حقوقی', icon: 'file', items: [
