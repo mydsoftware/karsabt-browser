@@ -184,7 +184,7 @@ export default function App() {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
   
   if (!profileLockReady) return <div className="profile-lock-screen" dir="rtl"><div className="profile-lock-card"><ShieldCheck size={34}/><h2>در حال بررسی پروفایل…</h2></div></div>;
-  if (profileLocked) return <div className="profile-lock-screen" dir="rtl"><form className="profile-lock-card" onSubmit={event => { event.preventDefault(); void unlockCurrentProfile(); }}><ShieldCheck size={38}/><h2>پروفایل قفل است</h2><p>برای دسترسی به میزکار و اطلاعات این پروفایل، رمز را وارد کنید.</p><input type="password" autoComplete="current-password" value={unlockPassword} onChange={event => setUnlockPassword(event.target.value)} placeholder="رمز پروفایل" autoFocus/><button type="submit" disabled={!unlockPassword}>بازکردن پروفایل</button>{unlockError && <small role="alert">{unlockError}</small>}</form></div>;
+  if (profileLocked) return <div className="profile-lock-screen" dir="rtl"><form className="profile-lock-card" onSubmit={event => { event.preventDefault(); void unlockCurrentProfile(); }}><ShieldCheck size={38}/><h2>پروفایل قفل است</h2><p>برای دسترسی به میزکار و اطلاعات این پروفایل، رمز را وارد کنید.</p><input type="password" autoComplete="current-password" value={unlockPassword} onChange={event => setUnlockPassword(event.target.value)} placeholder="رمز پروفایل" autoFocus/><button type="submit" disabled={!unlockPassword}>بازکردن پروفایل</button>{unlockError && <small role="alert">{unlockError}</small>}<button type="button" className="profile-lock-secondary" onClick={removeProfilePassword}>حذف قفل با رمز فعلی</button></form></div>;
 
   return () => window.clearInterval(timer);
   }, []);
@@ -196,6 +196,7 @@ export default function App() {
   const [profileReady, setProfileReady] = useState(false);
   const [profileLockReady, setProfileLockReady] = useState(false);
   const [profileLocked, setProfileLocked] = useState(false);
+  const [profileHasPassword, setProfileHasPassword] = useState(false);
   const [unlockPassword, setUnlockPassword] = useState('');
   const [unlockError, setUnlockError] = useState('');
   const [diagnostics, setDiagnostics] = useState('');
@@ -373,8 +374,10 @@ export default function App() {
     setUnlockError('');
     try {
       const saved = localStorage.getItem(profileLockKey(activeProfileId));
+      setProfileHasPassword(Boolean(saved));
       setProfileLocked(Boolean(saved));
     } catch {
+      setProfileHasPassword(false);
       setProfileLocked(false);
     }
     setProfileLockReady(true);
@@ -389,6 +392,7 @@ export default function App() {
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const verifier = await deriveProfilePassword(first, salt);
     localStorage.setItem(profileLockKey(activeProfileId), JSON.stringify({ version: 1, algorithm: 'PBKDF2-SHA256', iterations: 210000, salt: toBase64(salt), verifier }));
+    setProfileHasPassword(true);
     setProfileLocked(true);
     setUnlockPassword('');
     window.alert('قفل دسترسی این پروفایل فعال شد.');
@@ -421,6 +425,7 @@ export default function App() {
         const actual = await deriveProfilePassword(confirmation, fromBase64(saved.salt));
         if (actual !== saved.verifier) { window.alert('رمز صحیح نیست.'); return; }
         localStorage.removeItem(profileLockKey(activeProfileId));
+        setProfileHasPassword(false);
         setProfileLocked(false);
         window.alert('قفل پروفایل غیرفعال شد.');
       } catch { window.alert('امکان بررسی رمز وجود ندارد.'); }
@@ -968,7 +973,7 @@ export default function App() {
   <div className="app-shell" data-theme={theme} dir="rtl">
     <header className="topbar">
       <div className="brand"><div className="brand-mark">ک</div><div><b>Karsabt Browser</b><small>مرورگر تخصصی کافی‌نت</small></div></div>
-      <button className="profile-add theme-toggle" type="button" onClick={() => setTheme(value => value === 'dark' ? 'light' : 'dark')} title={theme === 'dark' ? 'فعال‌کردن حالت روشن' : 'فعال‌کردن حالت تاریک'} aria-label={theme === 'dark' ? 'حالت روشن' : 'حالت تاریک'}>{theme === 'dark' ? <Sun size={15}/> : <Moon size={15}/>}</button><div className="profile-controls">{profiles.length > 0 && <select aria-label="پروفایل فعال" value={activeProfileId} onChange={e => void changeProfile(e.target.value)}>{profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select>}{profiles.length > 0 && window.cafeBrowser?.deleteProfile && <button className="profile-add" onClick={() => void removeProfile()} title="حذف پروفایل فعال"><Trash2 size={14}/></button>}<button className="profile-add" onClick={() => { nav('profile-tabs'); void refreshProfileTabs(); }} title="مدیریت تب‌های پروفایل"><Grid2X2 size={14}/></button><button className="profile-add" onClick={() => profileLocked ? removeProfilePassword() : void configureProfilePassword()} title={profileLocked ? 'غیرفعال‌کردن قفل پروفایل' : 'تنظیم رمز پروفایل'} aria-label="قفل پروفایل"><ShieldCheck size={14}/></button><button className="profile-add" onClick={() => void changeProfile(activeProfileId)} title="بازکردن پروفایل فعال"><ExternalLink size={14}/></button><button className="profile-add" onClick={() => void addProfile()} title="پروفایل جدید"><Plus size={14}/></button></div>
+      <button className="profile-add theme-toggle" type="button" onClick={() => setTheme(value => value === 'dark' ? 'light' : 'dark')} title={theme === 'dark' ? 'فعال‌کردن حالت روشن' : 'فعال‌کردن حالت تاریک'} aria-label={theme === 'dark' ? 'حالت روشن' : 'حالت تاریک'}>{theme === 'dark' ? <Sun size={15}/> : <Moon size={15}/>}</button><div className="profile-controls">{profiles.length > 0 && <select aria-label="پروفایل فعال" value={activeProfileId} onChange={e => void changeProfile(e.target.value)}>{profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select>}{profiles.length > 0 && window.cafeBrowser?.deleteProfile && <button className="profile-add" onClick={() => void removeProfile()} title="حذف پروفایل فعال"><Trash2 size={14}/></button>}<button className="profile-add" onClick={() => { nav('profile-tabs'); void refreshProfileTabs(); }} title="مدیریت تب‌های پروفایل"><Grid2X2 size={14}/></button><button className="profile-add" onClick={() => profileHasPassword ? setProfileLocked(true) : void configureProfilePassword()} title={profileHasPassword ? 'قفل‌کردن فوری پروفایل' : 'تنظیم رمز پروفایل'} aria-label="قفل پروفایل"><ShieldCheck size={14}/></button><button className="profile-add" onClick={() => void changeProfile(activeProfileId)} title="بازکردن پروفایل فعال"><ExternalLink size={14}/></button><button className="profile-add" onClick={() => void addProfile()} title="پروفایل جدید"><Plus size={14}/></button></div>
       <div className="tabs">
         {tabs.map(t => <button key={t.id} className={`tab ${active === t.id ? 'selected' : ''}`} onClick={() => {
           setActive(t.id); setUrl(t.url); void window.cafeBrowser?.activateTab(t.id); if (t.url) void navigate(t.url, t.id); else { void window.cafeBrowser?.showBrowser(false, t.id); setSection('home'); }
