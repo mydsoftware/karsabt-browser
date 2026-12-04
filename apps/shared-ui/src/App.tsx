@@ -45,6 +45,7 @@ declare global {
       createTab: (id: number, isPrivate?: boolean) => Promise<boolean>;
       openPrivateBrowser?: () => Promise<boolean>;
       activateTab: (id: number) => Promise<boolean>;
+      detachTab?: (id: number) => Promise<boolean>;
       closeTab: (id: number) => Promise<boolean>;
       navigate: (url: string, id: number) => Promise<void>;
       goBack: (id: number) => Promise<void>;
@@ -1297,6 +1298,7 @@ export default function App() {
             {t.group && <small className="tab-group-label">{t.group}</small>}
             <span role="button" aria-label="بستن تب" onClick={e => { e.stopPropagation(); closeTab(t.id); }}>×</span>
           </button>
+          <button className="tab-detach" title="انتقال تب به پنجره جدید" aria-label="انتقال تب به پنجره جدید" onClick={e => { e.stopPropagation(); void window.cafeBrowser?.detachTab?.(t.id); }}><ExternalLink size={11}/></button>
           {!t.isPrivate && <button className={`tab-pin ${t.pinned ? 'active' : ''}`} title={t.pinned ? 'برداشتن سنجاق' : 'سنجاق‌کردن تب'} aria-label={t.pinned ? 'برداشتن سنجاق' : 'سنجاق‌کردن تب'} onClick={() => toggleTabPinned(t.id)}><Pin size={11}/></button>}
         </div>)}
         {closedTabs.length > 0 && <div className="closed-tabs-menu"><button className="icon-btn" title="بازیابی تب بسته‌شده" aria-label="بازیابی تب بسته‌شده" onClick={() => restoreClosedTab(closedTabs[0])}><History size={15}/></button><div className="closed-tabs-list">{closedTabs.slice(0,10).map((item,index)=><button key={index} onClick={() => restoreClosedTab(item)}><span>{item.title}</span><small>{item.url || 'صفحه اصلی'}</small></button>)}</div></div>}
