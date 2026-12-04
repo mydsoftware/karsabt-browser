@@ -503,11 +503,6 @@ ipcMain.handle('browser:site-data-clear', async event => {
     const permissions = readPermissionStore();
     delete permissions[activeProfileId];
     writePermissionStore(permissions);
-    for (const [id, view] of browserTabs) {
-      if (!privateTabIds.has(id) && activeDownloadProfiles.get(id) === activeProfileId) {
-        try { view.webContents.send('browser:site-data-cleared'); } catch { /* tab may be closing */ }
-      }
-    }
     logDiagnostic('site-data-cleared', 'active profile storage, cache, auth cache and saved permissions cleared');
     return true;
   } catch (error) {
