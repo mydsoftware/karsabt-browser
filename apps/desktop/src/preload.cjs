@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('cafeBrowser', Object.freeze({
   switchProfile: (id) => ipcRenderer.invoke('browser:profiles-switch', String(id)),
   createTab: (id, isPrivate = false) => ipcRenderer.invoke('browser:tab-create', String(id), Boolean(isPrivate)),
   activateTab: (id) => ipcRenderer.invoke('browser:tab-activate', String(id)),
+  detachTab: (id) => ipcRenderer.invoke('browser:tab-detach', String(id)),
   closeTab: (id) => ipcRenderer.invoke('browser:tab-close', String(id)),
   navigate: (url, id) => ipcRenderer.invoke('browser:navigate', url, String(id)),
   goBack: (id) => ipcRenderer.invoke('browser:back', String(id)),
