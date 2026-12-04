@@ -373,6 +373,7 @@ function trustedUi(event) {
 }
 
 function createWindow() {
+  mainWindowClosing = false;
   win = new BrowserWindow({
     width: 1440, height: 920, minWidth: 900, minHeight: 650,
     backgroundColor: '#f5f8fb',
