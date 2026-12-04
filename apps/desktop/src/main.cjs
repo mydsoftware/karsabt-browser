@@ -494,13 +494,21 @@ ipcMain.handle('browser:site-data-clear', async event => {
   try {
     const browserSession = session.fromPartition('persist:karsabt-profile-' + activeProfileId);
     await Promise.all([
-      browserSession.clearStorageData(),
+      browserSession.clearStorageData({
+        storages: ['appcache', 'cookies', 'filesystem', 'indexdb', 'localstorage', 'shadercache', 'websql', 'serviceworkers', 'cachestorage']
+      }),
       browserSession.clearCache(),
       browserSession.clearAuthCache()
     ]);
     const permissions = readPermissionStore();
     delete permissions[activeProfileId];
     writePermissionStore(permissions);
+    for (const [id, view] of browserTabs) {
+      if (!privateTabIds.has(id) && activeDownloadProfiles.get(id) === activeProfileId) {
+        try { view.webContents.send('browser:site-data-cleared'); } catch { /* tab may be closing */ }
+      }
+    }
+    logDiagnostic('site-data-cleared', 'active profile storage, cache, auth cache and saved permissions cleared');
     return true;
   } catch (error) {
     logDiagnostic('site-data-clear-failed', error instanceof Error ? error.message : String(error));
