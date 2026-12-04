@@ -7,6 +7,8 @@ const { spawn } = require('node:child_process');
 
 let win;
 const browserTabs = new Map();
+const detachedTabWindows = new Map();
+let mainWindowClosing = false;
 const activeDownloads = new Map();
 const activeDownloadProfiles = new Map();
 const downloadSamples = new Map();
@@ -210,8 +212,15 @@ function browserBounds() {
   return { x: 206, y: 120, width: Math.max(320, width - 206), height: Math.max(240, height - 148) };
 }
 function updateBrowserBounds() {
-  const view = browserTabs.get(activeTabId);
-  if (view && win && !win.isDestroyed()) view.setBounds(browserBounds());
+  for (const [id, view] of browserTabs) {
+    const detached = detachedTabWindows.get(id);
+    if (detached && !detached.isDestroyed()) {
+      const [width, height] = detached.getContentSize();
+      view.setBounds({ x: 0, y: 0, width: Math.max(320, width), height: Math.max(240, height) });
+    } else if (win && !win.isDestroyed()) {
+      view.setBounds(browserBounds());
+    }
+  }
 }
 function normalizeUrl(raw) {
   const value = String(raw || '').trim();
@@ -245,7 +254,7 @@ function createBrowserTab(id, isPrivate = privateTabIds.has(String(id))) {
       partition: isPrivate ? privateSessionPartition : 'persist:karsabt-profile-' + activeProfileId
     }
   });
-  win.contentView.addChildView(view);
+  (win && !win.isDestroyed() ? win : null)?.contentView.addChildView(view);
   view.setBounds(browserBounds());
   view.setVisible(false);
   const publishHistory = (_event, target) => {
@@ -277,19 +286,63 @@ function createBrowserTab(id, isPrivate = privateTabIds.has(String(id))) {
 }
 function activateBrowserTab(id) {
   const key = String(id);
-  if (activeTabId && browserTabs.has(activeTabId)) browserTabs.get(activeTabId).setVisible(false);
+  for (const view of browserTabs.values()) view.setVisible(false);
   activeTabId = key;
   const view = browserTabs.get(key);
-  if (view) {
-    view.setVisible(true);
-    updateBrowserBounds();
-  }
+  if (!view) return;
+  view.setVisible(true);
+  updateBrowserBounds();
+  const detached = detachedTabWindows.get(key);
+  if (detached && !detached.isDestroyed()) detached.focus();
+  else if (win && !win.isDestroyed()) win.focus();
+}
+
+function detachBrowserTab(id) {
+  const key = String(id);
+  const view = browserTabs.get(key);
+  if (!view || !win || win.isDestroyed() || detachedTabWindows.has(key)) return false;
+  win.contentView.removeChildView(view);
+  const popup = new BrowserWindow({
+    width: 1180, height: 820, minWidth: 640, minHeight: 420,
+    parent: win, autoHideMenuBar: true, backgroundColor: '#f5f8fb',
+    title: view.webContents.getTitle() || 'Karsabt Browser',
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true }
+  });
+  detachedTabWindows.set(key, popup);
+  popup.contentView.addChildView(view);
+  const resize = () => {
+    if (popup.isDestroyed()) return;
+    const [width, height] = popup.getContentSize();
+    view.setBounds({ x: 0, y: 0, width: Math.max(320, width), height: Math.max(240, height) });
+  };
+  popup.on('resize', resize);
+  popup.on('close', event => {
+    if (mainWindowClosing || !win || win.isDestroyed()) return;
+    event.preventDefault();
+    try { popup.contentView.removeChildView(view); } catch { /* view may already be detached */ }
+    detachedTabWindows.delete(key);
+    win.contentView.addChildView(view);
+    view.setBounds(browserBounds());
+    activateBrowserTab(key);
+  });
+  popup.on('closed', () => {
+    if (detachedTabWindows.get(key) === popup) detachedTabWindows.delete(key);
+  });
+  popup.show();
+  activateBrowserTab(key);
+  return true;
 }
 function closeBrowserTab(id) {
   const key = String(id);
   const view = browserTabs.get(key);
   if (!view) return;
-  if (win && !win.isDestroyed()) win.contentView.removeChildView(view);
+  const detached = detachedTabWindows.get(key);
+  try {
+    if (detached && !detached.isDestroyed()) detached.contentView.removeChildView(view);
+    else if (win && !win.isDestroyed()) win.contentView.removeChildView(view);
+  } catch { /* the owning window may already be closing */ }
+  if (detached && !detached.isDestroyed()) detached.destroy();
+  detachedTabWindows.delete(key);
   view.webContents.close();
   browserTabs.delete(key);
   if (privateTabIds.delete(key) && privateTabIds.size === 0 && privateSessionPartition) {
@@ -346,6 +399,9 @@ function createWindow() {
   win.webContents.on('unresponsive', () => logDiagnostic('dashboard-unresponsive'));
   win.on('resize', updateBrowserBounds);
   win.on('closed', () => {
+    mainWindowClosing = true;
+    for (const popup of detachedTabWindows.values()) { if (!popup.isDestroyed()) popup.destroy(); }
+    detachedTabWindows.clear();
     for (const [id] of browserTabs) closeBrowserTab(id);
     win = null;
   });
@@ -518,6 +574,10 @@ ipcMain.handle('browser:tab-activate', (event, id) => {
   if (!trustedUi(event)) return false;
   activateBrowserTab(id);
   return true;
+});
+ipcMain.handle('browser:tab-detach', (event, id) => {
+  if (!trustedUi(event)) return false;
+  return detachBrowserTab(id);
 });
 ipcMain.handle('browser:tab-close', (event, id) => {
   if (!trustedUi(event)) return false;
