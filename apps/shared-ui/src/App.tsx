@@ -3,7 +3,7 @@ import { decryptBackupEnvelope, encryptBackupPayload } from './backup-crypto.mjs
 import UtilityCenter from './UtilityCenter';
 import {
   ArrowRight, ArrowLeft, RotateCw, Home, Search, Plus, Grid2X2, BriefcaseBusiness, History,
-  FileText, Users, Settings, ShieldCheck, Sparkles, Download, Printer, Clock3,
+  FileText, Users, Settings, ShieldCheck, Sparkles, Download, Printer, Clock3, Pause, Play, FolderOpen,
   Bell, Bookmark, CalendarDays, GraduationCap, Landmark, Car, Stethoscope, EyeOff,
   Building2, ExternalLink, Pencil, Trash2, Check, X, ChevronDown, ChevronUp,
   Wifi, CircleAlert, Pin, FolderPlus, SlidersHorizontal, Moon, Sun
@@ -17,7 +17,7 @@ type BookmarkItem = { id: string; title: string; url: string; description?: stri
 type BookmarkGroup = { id: string; title: string; icon: string; items: BookmarkItem[] };
 type Notice = { id: string; title: string; body: string; category: string; date: string; read: boolean; priority: 'normal' | 'high'; remindAt?: string; notified?: boolean };
 type HistoryEntry = { id: string; url: string; title: string; visitedAt: string };
-type DownloadEntry = { id: string; url: string; filename: string; state: 'progressing' | 'completed' | 'interrupted' | 'cancelled'; receivedBytes: number; totalBytes: number; speedBps?: number; remainingSeconds?: number | null; savePath?: string; startedAt: string };
+type DownloadEntry = { id: string; url: string; filename: string; state: 'progressing' | 'paused' | 'completed' | 'interrupted' | 'cancelled'; receivedBytes: number; totalBytes: number; speedBps?: number; remainingSeconds?: number | null; savePath?: string; startedAt: string };
 type Customer = { id: string; name: string; phone: string; notes: string; createdAt: string };
 type ServiceOrder = { id: string; customerId: string; service: string; amount: number; status: 'new' | 'in-progress' | 'done' | 'cancelled'; createdAt: string };
 
@@ -54,6 +54,9 @@ declare global {
       showBrowser: (visible: boolean, id?: number) => Promise<void>;
       openDownload?: (id: string, savedPath?: string) => Promise<void>;
       cancelDownload?: (id: string) => Promise<void>;
+      pauseDownload?: (id: string) => Promise<boolean>;
+      resumeDownload?: (id: string) => Promise<boolean>;
+      revealDownload?: (savedPath: string) => Promise<boolean>;
     };
   }
 }
@@ -1502,7 +1505,7 @@ export default function App() {
         </div>}
         {section === 'downloads' && <div className="module-view">
           <div className="page-heading"><div><span className="eyebrow-dark">مدیریت فایل‌ها</span><h1>دانلودها</h1><p>سوابق دانلود روی همین دستگاه ذخیره می‌شوند و پس از اجرای مجدد باقی می‌مانند</p></div><button className="outline-btn" onClick={() => setDownloads([])}><Trash2 size={16}/> پاک‌سازی فهرست</button></div>
-          <div className="download-list">{downloads.length ? downloads.map(item => <article className="download-item" key={item.id}><div className="download-icon"><Download size={19}/></div><div className="download-copy"><b>{item.filename}</b><small dir="ltr">{item.url}</small><div className="download-progress"><span style={{ width: item.totalBytes > 0 ? Math.min(100, item.receivedBytes / item.totalBytes * 100) + '%' : item.state === 'completed' ? '100%' : '0%' }}/></div><small>{item.state === 'completed' ? 'تکمیل شد' : item.state === 'interrupted' ? 'متوقف شد' : item.state === 'cancelled' ? 'لغو شد' : 'در حال دریافت'} · {item.totalBytes > 0 ? Math.round(item.receivedBytes / item.totalBytes * 100).toLocaleString('fa-IR') + '٪' : 'در حال دریافت اطلاعات حجم'}</small><small>{formatBytes(item.receivedBytes)} از {item.totalBytes > 0 ? formatBytes(item.totalBytes) : 'حجم نامشخص'}{item.state === 'progressing' && item.speedBps ? ' · سرعت ' + formatBytes(item.speedBps) + '/s' + (item.remainingSeconds != null ? ' · حدود ' + formatDuration(item.remainingSeconds) + ' باقی‌مانده' : '') : ''}</small></div>{item.state === 'completed' && item.savePath && <button className="text-btn" onClick={() => void window.cafeBrowser?.openDownload?.(item.id, item.savePath)}>بازکردن فایل</button>}{item.state === 'progressing' && <button className="icon-btn danger" title="لغو دانلود" onClick={() => void window.cafeBrowser?.cancelDownload?.(item.id)}><X size={15}/></button>}</article>) : <div className="empty-state large"><Download size={28}/><b>هنوز فایلی دانلود نشده است</b><p>دانلود فایل از صفحات وب در این بخش نمایش داده می‌شود.</p></div>}</div>
+          <div className="download-list">{downloads.length ? downloads.map(item => <article className="download-item" key={item.id}><div className="download-icon"><Download size={19}/></div><div className="download-copy"><b>{item.filename}</b><small dir="ltr">{item.url}</small><div className="download-progress"><span style={{ width: item.totalBytes > 0 ? Math.min(100, item.receivedBytes / item.totalBytes * 100) + '%' : item.state === 'completed' ? '100%' : '0%' }}/></div><small>{item.state === 'completed' ? 'تکمیل شد' : item.state === 'paused' ? 'موقتاً متوقف شده' : item.state === 'interrupted' ? 'ارتباط قطع شد' : item.state === 'cancelled' ? 'لغو شد' : 'در حال دریافت'} · {item.totalBytes > 0 ? Math.round(item.receivedBytes / item.totalBytes * 100).toLocaleString('fa-IR') + '٪' : 'در حال دریافت اطلاعات حجم'}</small><small>{formatBytes(item.receivedBytes)} از {item.totalBytes > 0 ? formatBytes(item.totalBytes) : 'حجم نامشخص'}{(item.state === 'progressing' || item.state === 'paused') && item.speedBps ? ' · سرعت ' + formatBytes(item.speedBps) + '/s' + (item.remainingSeconds != null ? ' · حدود ' + formatDuration(item.remainingSeconds) + ' باقی‌مانده' : '') : ''}</small></div>{item.state === 'completed' && item.savePath && <><button className="text-btn" onClick={() => void window.cafeBrowser?.openDownload?.(item.id, item.savePath)}>بازکردن فایل</button><button className="icon-btn" title="نمایش در پوشه" onClick={() => void window.cafeBrowser?.revealDownload?.(item.savePath!)}><FolderOpen size={15}/></button></>}{(item.state === 'progressing' || item.state === 'paused') && <><button className="icon-btn" title={item.state === 'paused' ? 'ادامه دانلود' : 'توقف موقت'} onClick={() => void (item.state === 'paused' ? window.cafeBrowser?.resumeDownload?.(item.id) : window.cafeBrowser?.pauseDownload?.(item.id))}>{item.state === 'paused' ? <Play size={15}/> : <Pause size={15}/>}</button><button className="icon-btn danger" title="لغو دانلود" onClick={() => void window.cafeBrowser?.cancelDownload?.(item.id)}><X size={15}/></button></>}{item.state === 'interrupted' && <button className="text-btn" disabled title="این دانلود پس از قطع اتصال قابل ادامه نیست">اتصال قطع شده</button>}</article>) : <div className="empty-state large"><Download size={28}/><b>هنوز فایلی دانلود نشده است</b><p>دانلود فایل از صفحات وب در این بخش نمایش داده می‌شود.</p></div>}</div>
         </div>}
         {section === 'history' && <div className="module-view">
           <div className="page-heading"><div><span className="eyebrow-dark">سوابق مرور وب</span><h1>تاریخچه بازدیدها</h1><p>نشانی‌هایی که از طریق نوار آدرس یا میانبرهای مرورگر باز کرده‌اید، روی همین دستگاه ذخیره می‌شوند.</p></div><button className="outline-btn" onClick={() => { if (confirm('تمام تاریخچه بازدیدها پاک شود؟')) setHistory([]); }}><Trash2 size={16}/> پاک‌سازی تاریخچه</button></div>
