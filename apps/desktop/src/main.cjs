@@ -324,6 +324,7 @@ function detachBrowserTab(id) {
     win.contentView.addChildView(view);
     view.setBounds(browserBounds());
     activateBrowserTab(key);
+    popup.destroy();
   });
   popup.on('closed', () => {
     if (detachedTabWindows.get(key) === popup) detachedTabWindows.delete(key);
@@ -398,6 +399,7 @@ function createWindow() {
   });
   win.webContents.on('unresponsive', () => logDiagnostic('dashboard-unresponsive'));
   win.on('resize', updateBrowserBounds);
+  win.on('close', () => { mainWindowClosing = true; });
   win.on('closed', () => {
     mainWindowClosing = true;
     for (const popup of detachedTabWindows.values()) { if (!popup.isDestroyed()) popup.destroy(); }
