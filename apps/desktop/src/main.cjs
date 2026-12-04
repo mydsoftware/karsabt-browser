@@ -12,6 +12,7 @@ let mainWindowClosing = false;
 const activeDownloads = new Map();
 const activeDownloadProfiles = new Map();
 const downloadSamples = new Map();
+const activeDownloadPublishers = new Map();
 let activeTabId = null;
 let activeProfileId = 'default';
 let browserProfiles = [{ id: 'default', name: 'پروفایل اصلی', createdAt: new Date().toISOString() }];
@@ -162,12 +163,17 @@ function attachDownloadListener(browserSession) {
         receivedBytes, totalBytes, speedBps, remainingSeconds, savePath: item.getSavePath(),
         startedAt, profileId: owningProfileId });
     };
+    activeDownloadPublishers.set(downloadId, publish);
     publish('progressing');
-    item.on('updated', (_updateEvent, state) => publish(state === 'interrupted' ? 'interrupted' : 'progressing'));
+    item.on('updated', (_updateEvent, state) => publish(item.isPaused() ? 'paused' : state === 'interrupted' ? 'interrupted' : 'progressing'));
     item.once('done', (_doneEvent, state) => {
       publish(state);
       downloadSamples.delete(downloadId);
-      if (state !== 'completed') { activeDownloads.delete(downloadId); activeDownloadProfiles.delete(downloadId); }
+      if (state !== 'completed' && state !== 'interrupted') {
+        activeDownloads.delete(downloadId);
+        activeDownloadProfiles.delete(downloadId);
+        activeDownloadPublishers.delete(downloadId);
+      }
     });
   });
 }
@@ -620,6 +626,31 @@ ipcMain.handle('browser:download-cancel', (event, id) => {
   if (!trustedUi(event)) return;
   const item = activeDownloads.get(String(id));
   if (item && item.getState() === 'progressing') item.cancel();
+});
+ipcMain.handle('browser:download-pause', (event, id) => {
+  if (!trustedUi(event)) return false;
+  const key = String(id);
+  const item = activeDownloads.get(key);
+  if (!item || item.getState() !== 'progressing' || item.isPaused()) return false;
+  item.pause();
+  activeDownloadPublishers.get(key)?.('paused');
+  return true;
+});
+ipcMain.handle('browser:download-resume', (event, id) => {
+  if (!trustedUi(event)) return false;
+  const key = String(id);
+  const item = activeDownloads.get(key);
+  if (!item || item.getState() !== 'progressing' || !item.isPaused()) return false;
+  item.resume();
+  activeDownloadPublishers.get(key)?.('progressing');
+  return true;
+});
+ipcMain.handle('browser:download-reveal', (event, savedPath) => {
+  if (!trustedUi(event)) return false;
+  const targetPath = String(savedPath || '');
+  if (!targetPath || !path.isAbsolute(targetPath) || !fs.existsSync(targetPath)) return false;
+  shell.showItemInFolder(targetPath);
+  return true;
 });
 ipcMain.handle('browser:show', (event, visible, id) => {
   if (!trustedUi(event)) return;
