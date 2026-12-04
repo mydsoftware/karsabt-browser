@@ -196,3 +196,10 @@
 .tab-wrap.is-drop-target{outline:2px dashed var(--accent,#238b8b);outline-offset:2px;border-radius:8px}
 .tab-wrap.is-drop-target .tab{background:var(--surface-muted,#eaf3f4)}
 @media(hover:none){.tab-wrap[draggable="true"]{cursor:default}}
+
+
+/* پنجره مستقل تب */
+.tab-detach{width:22px;height:29px;display:grid;place-items:center;border:0;border-inline-start:1px solid #e3eaee;background:#f2f6f8;color:#738894;cursor:pointer}
+.tab-detach:hover{background:#e2f1f0;color:#168b8d}
+.app-shell[data-theme="dark"] .tab-detach{background:#1b3041;border-color:#304656;color:#a8bdca}
+.app-shell[data-theme="dark"] .tab-detach:hover{background:#234c4a;color:#8de0d4}
