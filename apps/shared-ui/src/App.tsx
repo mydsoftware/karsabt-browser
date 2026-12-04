@@ -288,6 +288,8 @@ export default function App() {
   const [backupMessage, setBackupMessage] = useState('');
   const [updateState, setUpdateState] = useState<{status:string;version:string;currentVersion:string;supported:boolean;message:string;percent:number}>({status:'idle',version:'',currentVersion:'',supported:false,message:'برای بررسی نسخه جدید اقدام کنید.',percent:0});
   const [tabs, setTabs] = useState<Tab[]>(readStoredTabs);
+  const [draggedTabId, setDraggedTabId] = useState<number | null>(null);
+  const [dropTargetTabId, setDropTargetTabId] = useState<number | null>(null);
   const [closedTabs, setClosedTabs] = useState<Array<{title:string;url:string;group?:string}>>(() => {
     try { const raw = localStorage.getItem(scopedStorageKey('karsabt.closedTabs')); const parsed = raw ? JSON.parse(raw) : []; return Array.isArray(parsed) ? parsed.filter((item:any) => item && typeof item.title === 'string' && typeof item.url === 'string' && (!item.url || /^https?:/i.test(item.url))).slice(0,20) : []; } catch { return []; }
   });
@@ -1089,6 +1091,19 @@ export default function App() {
     }
   }
 
+  function reorderTab(sourceId: number, targetId: number) {
+    if (sourceId === targetId) return;
+    setTabs(old => {
+      const sourceIndex = old.findIndex(tab => tab.id === sourceId);
+      const targetIndex = old.findIndex(tab => tab.id === targetId);
+      if (sourceIndex < 0 || targetIndex < 0) return old;
+      const next = [...old];
+      const [moved] = next.splice(sourceIndex, 1);
+      next.splice(targetIndex, 0, moved);
+      return next;
+    });
+  }
+
   function toggleTabPinned(id: number) {
     setTabs(old => old.map(tab => tab.id === id ? { ...tab, pinned: !tab.pinned } : tab));
   }
@@ -1274,8 +1289,8 @@ export default function App() {
       <div className="brand"><div className="brand-mark">ک</div><div><b>Karsabt Browser</b><small>مرورگر تخصصی کافی‌نت</small></div></div>
       <button className="profile-add theme-toggle" type="button" onClick={() => setTheme(value => value === 'dark' ? 'light' : 'dark')} title={theme === 'dark' ? 'فعال‌کردن حالت روشن' : 'فعال‌کردن حالت تاریک'} aria-label={theme === 'dark' ? 'حالت روشن' : 'حالت تاریک'}>{theme === 'dark' ? <Sun size={15}/> : <Moon size={15}/>}</button><div className="profile-controls">{profiles.length > 0 && <select aria-label="پروفایل فعال" value={activeProfileId} onChange={e => void changeProfile(e.target.value)}>{profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select>}{profiles.length > 0 && window.cafeBrowser?.deleteProfile && <button className="profile-add" onClick={() => void removeProfile()} title="حذف پروفایل فعال"><Trash2 size={14}/></button>}<button className="profile-add" onClick={() => { nav('profile-tabs'); void refreshProfileTabs(); }} title="مدیریت تب‌های پروفایل"><Grid2X2 size={14}/></button><button className="profile-add" onClick={() => { if (profileHasPassword) { setSecureDataReady(false); setProfileLocked(true); } else void configureProfilePassword(); }} title={profileHasPassword ? 'قفل‌کردن فوری پروفایل' : 'تنظیم رمز پروفایل'} aria-label="قفل پروفایل"><ShieldCheck size={14}/></button><button className="profile-add" onClick={() => void changeProfile(activeProfileId)} title="بازکردن پروفایل فعال"><ExternalLink size={14}/></button><button className="profile-add" onClick={() => void addProfile()} title="پروفایل جدید"><Plus size={14}/></button></div>
       <div className="tabs">
-        {[...tabs].sort((a,b) => Number(Boolean(b.pinned))-Number(Boolean(a.pinned))).map(t => <div key={t.id} className={`tab-wrap ${t.pinned ? 'is-pinned' : ''}`}>
-          <button className={`tab ${active === t.id ? 'selected' : ''}`} onContextMenu={e => { e.preventDefault(); setTabGroup(t.id); }} title={t.group ? `گروه: ${t.group} | راست‌کلیک برای تغییر گروه` : 'راست‌کلیک برای افزودن به گروه'} onClick={() => {
+        {[...tabs].sort((a,b) => Number(Boolean(b.pinned))-Number(Boolean(a.pinned))).map(t => <div key={t.id} className={`tab-wrap ${t.pinned ? 'is-pinned' : ''} ${draggedTabId === t.id ? 'is-dragging' : ''} ${dropTargetTabId === t.id ? 'is-drop-target' : ''}`} draggable onDragStart={e => { setDraggedTabId(t.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(t.id)); }} onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setDropTargetTabId(t.id); }} onDrop={e => { e.preventDefault(); const sourceId = Number(e.dataTransfer.getData('text/plain')) || draggedTabId; if (sourceId != null) reorderTab(sourceId, t.id); setDraggedTabId(null); setDropTargetTabId(null); }} onDragEnd={() => { setDraggedTabId(null); setDropTargetTabId(null); }}>
+          <button className={`tab ${active === t.id ? 'selected' : ''}`} onContextMenu={e => { e.preventDefault(); setTabGroup(t.id); }} title={t.group ? `گروه: ${t.group} | راست‌کلیک برای تغییر گروه | برای جابه‌جایی بکشید` : 'راست‌کلیک برای افزودن به گروه | برای جابه‌جایی بکشید'} onClick={() => {
             setActive(t.id); setUrl(t.url); void window.cafeBrowser?.activateTab(t.id); if (t.url) void navigate(t.url, t.id); else { void window.cafeBrowser?.showBrowser(false, t.id); setSection('home'); }
           }}>
             {t.isPrivate ? '◉ ' : ''}{t.pinned ? '📌 ' : ''}{t.title.length > 19 ? t.title.slice(0, 19) + '…' : t.title}
