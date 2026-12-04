@@ -187,3 +187,12 @@
 .app-shell[data-theme="dark"] .closed-tabs-list{background:#172735;border-color:#304656}
 .app-shell[data-theme="dark"] .closed-tabs-list button{color:#d8e5ed}
 @media(max-width:720px){.tab-wrap .tab{max-width:145px}.tab-pin{width:17px}}
+
+
+/* جابه‌جایی کشیدنی تب‌ها */
+.tab-wrap{transition:opacity .12s ease,transform .12s ease}
+.tab-wrap[draggable="true"]{cursor:grab}
+.tab-wrap.is-dragging{opacity:.38;transform:scale(.97);cursor:grabbing}
+.tab-wrap.is-drop-target{outline:2px dashed var(--accent,#238b8b);outline-offset:2px;border-radius:8px}
+.tab-wrap.is-drop-target .tab{background:var(--surface-muted,#eaf3f4)}
+@media(hover:none){.tab-wrap[draggable="true"]{cursor:default}}
