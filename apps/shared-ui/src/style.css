@@ -203,3 +203,11 @@
 .tab-detach:hover{background:#e2f1f0;color:#168b8d}
 .app-shell[data-theme="dark"] .tab-detach{background:#1b3041;border-color:#304656;color:#a8bdca}
 .app-shell[data-theme="dark"] .tab-detach:hover{background:#234c4a;color:#8de0d4}
+
+
+/* کنترل دانلودهای زنده */
+.download-item .icon-btn{flex:0 0 34px}
+.download-item .icon-btn:not(.danger){color:#287b83;background:#edf7f6}
+.download-item .icon-btn:not(.danger):hover{background:#dcefed}
+.app-shell[data-theme="dark"] .download-item .icon-btn:not(.danger){background:#1b3942;color:#8bd5d0}
+.download-item button:disabled{opacity:.55;cursor:not-allowed}
