@@ -26,7 +26,10 @@ contextBridge.exposeInMainWorld('cafeBrowser', Object.freeze({
   reload: (id) => ipcRenderer.invoke('browser:reload', String(id)),
   showBrowser: (visible, id) => ipcRenderer.invoke('browser:show', Boolean(visible), id === undefined ? undefined : String(id)),
   openDownload: (id) => ipcRenderer.invoke('browser:download-open', String(id)),
-  cancelDownload: (id) => ipcRenderer.invoke('browser:download-cancel', String(id))
+  cancelDownload: (id) => ipcRenderer.invoke('browser:download-cancel', String(id)),
+  pauseDownload: (id) => ipcRenderer.invoke('browser:download-pause', String(id)),
+  resumeDownload: (id) => ipcRenderer.invoke('browser:download-resume', String(id)),
+  revealDownload: (savedPath) => ipcRenderer.invoke('browser:download-reveal', String(savedPath))
 }));
 
 ipcRenderer.on('browser:history', (_event, item) => {
