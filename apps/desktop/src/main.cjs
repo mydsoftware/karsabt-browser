@@ -84,6 +84,27 @@ const permissionLabels = {
   'clipboard-read': 'خواندن کلیپ‌بورد',
   'clipboard-sanitized-write': 'نوشتن در کلیپ‌بورد'
 };
+const permissionPolicyFile = () => path.join(app.getPath('userData'), 'site-permission-policies.json');
+const defaultPermissionPolicy = () => ({ defaultPolicy: 'ask', blockedPermissions: [] });
+function readPermissionPolicies() {
+  try { const value = JSON.parse(fs.readFileSync(permissionPolicyFile(), 'utf8')); return value && typeof value === 'object' && !Array.isArray(value) ? value : {}; }
+  catch { return {}; }
+}
+function normalizePermissionPolicy(raw) {
+  const valid = Object.keys(permissionLabels);
+  return { defaultPolicy: raw?.defaultPolicy === 'block' ? 'block' : 'ask', blockedPermissions: Array.isArray(raw?.blockedPermissions) ? [...new Set(raw.blockedPermissions.filter(key => typeof key === 'string' && valid.includes(key)))] : [] };
+}
+function readProfilePermissionPolicy(profileId) { return normalizePermissionPolicy(readPermissionPolicies()[profileId]); }
+function writeProfilePermissionPolicy(profileId, policy) {
+  const all = readPermissionPolicies(); all[profileId] = normalizePermissionPolicy(policy);
+  fs.mkdirSync(path.dirname(permissionPolicyFile()), { recursive: true });
+  fs.writeFileSync(permissionPolicyFile(), JSON.stringify(all, null, 2), { mode: 0o600 });
+  return all[profileId];
+}
+function isPermissionBlocked(profileId, permission) {
+  const policy = readProfilePermissionPolicy(profileId);
+  return policy.defaultPolicy === 'block' || policy.blockedPermissions.includes(permission);
+}
 const permissionPrompts = new Map();
 function attachPermissionHandlers(browserSession, profileId, isPrivate = false) {
   if (isPrivate) {
@@ -93,6 +114,7 @@ function attachPermissionHandlers(browserSession, profileId, isPrivate = false) 
   }
   browserSession.setPermissionCheckHandler((_contents, permission, requestingOrigin) => {
     try {
+      if (!Object.prototype.hasOwnProperty.call(permissionLabels, permission) || isPermissionBlocked(profileId, permission)) return false;
       const origin = new URL(requestingOrigin).origin;
       const store = readPermissionStore();
       return store?.[profileId]?.[origin]?.[permission] === true;
@@ -106,7 +128,7 @@ function attachPermissionHandlers(browserSession, profileId, isPrivate = false) 
       if (parsed.protocol !== 'https:') { callback(false); return; }
       origin = parsed.origin;
     } catch { callback(false); return; }
-    if (!Object.prototype.hasOwnProperty.call(permissionLabels, permission)) { callback(false); return; }
+    if (!Object.prototype.hasOwnProperty.call(permissionLabels, permission) || isPermissionBlocked(profileId, permission)) { callback(false); return; }
     const store = readPermissionStore();
     if (store?.[profileId]?.[origin]?.[permission] === true) { callback(true); return; }
     const promptKey = profileId + '|' + origin + '|' + permission;
@@ -132,7 +154,7 @@ function attachPermissionHandlers(browserSession, profileId, isPrivate = false) 
     permissionPrompts.set(promptKey, prompt);
     const granted = await prompt;
     permissionPrompts.delete(promptKey);
-    callback(granted);
+    callback(granted && !isPermissionBlocked(profileId, permission));
   });
 }
 function attachDownloadListener(browserSession) {
@@ -488,6 +510,24 @@ ipcMain.handle('browser:scanner-open', event => {
       resolve(false);
     }
   });
+});
+ipcMain.handle('browser:site-permission-policy-read', event => {
+  if (!trustedUi(event)) return defaultPermissionPolicy();
+  return readProfilePermissionPolicy(activeProfileId);
+});
+ipcMain.handle('browser:site-permission-policy-write', (event, rawPolicy) => {
+  if (!trustedUi(event) || !rawPolicy || typeof rawPolicy !== 'object' || Array.isArray(rawPolicy)) return false;
+  if (!['ask', 'block'].includes(rawPolicy.defaultPolicy)) return false;
+  if (!Array.isArray(rawPolicy.blockedPermissions) || rawPolicy.blockedPermissions.some(key => typeof key !== 'string' || !Object.prototype.hasOwnProperty.call(permissionLabels, key))) return false;
+  try {
+    const saved = writeProfilePermissionPolicy(activeProfileId, rawPolicy);
+    for (const key of permissionPrompts.keys()) if (key.startsWith(activeProfileId + '|')) permissionPrompts.delete(key);
+    logDiagnostic('site-permission-policy-updated', saved.defaultPolicy + ' blocked=' + saved.blockedPermissions.join(','));
+    return saved;
+  } catch (error) {
+    logDiagnostic('site-permission-policy-write-failed', error instanceof Error ? error.message : String(error));
+    return false;
+  }
 });
 ipcMain.handle('browser:site-permissions-list', event => {
   if (!trustedUi(event)) return [];
