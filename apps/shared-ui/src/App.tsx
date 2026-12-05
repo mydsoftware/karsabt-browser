@@ -17,6 +17,7 @@ type BookmarkItem = { id: string; title: string; url: string; description?: stri
 type BookmarkGroup = { id: string; title: string; icon: string; items: BookmarkItem[] };
 type Notice = { id: string; title: string; body: string; category: string; date: string; read: boolean; priority: 'normal' | 'high'; remindAt?: string; notified?: boolean };
 type HistoryEntry = { id: string; url: string; title: string; visitedAt: string };
+type SitePermission = { origin: string; permission: string; label: string };
 type DownloadEntry = { id: string; url: string; filename: string; state: 'progressing' | 'paused' | 'completed' | 'interrupted' | 'cancelled'; receivedBytes: number; totalBytes: number; speedBps?: number; remainingSeconds?: number | null; savePath?: string; startedAt: string };
 type Customer = { id: string; name: string; phone: string; notes: string; createdAt: string };
 type ServiceOrder = { id: string; customerId: string; service: string; amount: number; status: 'new' | 'in-progress' | 'done' | 'cancelled'; createdAt: string };
@@ -32,6 +33,9 @@ declare global {
       downloadUpdate?: () => Promise<boolean>;
       installUpdate?: () => Promise<boolean>;
       clearSiteData?: () => Promise<boolean>;
+      listSitePermissions?: () => Promise<SitePermission[]>;
+      revokeSitePermission?: (origin: string, permission: string) => Promise<boolean>;
+      resetSitePermissions?: () => Promise<boolean>;
       readDiagnostics?: () => Promise<string>;
       clearDiagnostics?: () => Promise<boolean>;
       listProfiles?: () => Promise<{ activeProfileId: string; profiles: BrowserProfile[] } | null>;
@@ -289,6 +293,9 @@ export default function App() {
   const [diagnosticsLoading, setDiagnosticsLoading] = useState(false);
   const [diagnosticsMessage, setDiagnosticsMessage] = useState('');
   const [siteDataMessage, setSiteDataMessage] = useState('');
+  const [sitePermissions, setSitePermissions] = useState<SitePermission[]>([]);
+  const [sitePermissionsLoading, setSitePermissionsLoading] = useState(false);
+  const [sitePermissionsMessage, setSitePermissionsMessage] = useState('');
   const [backupMessage, setBackupMessage] = useState('');
   const [updateState, setUpdateState] = useState<{status:string;version:string;currentVersion:string;supported:boolean;message:string;percent:number}>({status:'idle',version:'',currentVersion:'',supported:false,message:'برای بررسی نسخه جدید اقدام کنید.',percent:0});
   const [tabs, setTabs] = useState<Tab[]>(readStoredTabs);
@@ -928,6 +935,52 @@ export default function App() {
     }
   }
 
+  async function refreshSitePermissions() {
+    if (!window.cafeBrowser?.listSitePermissions) {
+      setSitePermissionsMessage('مدیریت مجوزهای سایت در این محیط در دسترس نیست.');
+      setSitePermissions([]);
+      return;
+    }
+    setSitePermissionsLoading(true);
+    try {
+      const entries = await window.cafeBrowser.listSitePermissions();
+      setSitePermissions(Array.isArray(entries) ? entries : []);
+      setSitePermissionsMessage('');
+    } catch {
+      setSitePermissionsMessage('خواندن مجوزهای سایت ناموفق بود.');
+    } finally {
+      setSitePermissionsLoading(false);
+    }
+  }
+
+  async function revokeSitePermission(origin: string, permission: string) {
+    if (!window.confirm('دسترسی «' + (sitePermissions.find(item => item.origin === origin && item.permission === permission)?.label || permission) + '» برای ' + origin + ' لغو شود؟')) return;
+    try {
+      const revoked = await window.cafeBrowser?.revokeSitePermission?.(origin, permission);
+      if (!revoked) {
+        setSitePermissionsMessage('لغو مجوز ناموفق بود.');
+        return;
+      }
+      setSitePermissions(old => old.filter(item => item.origin !== origin || item.permission !== permission));
+      setSitePermissionsMessage('مجوز انتخاب‌شده لغو شد؛ درخواست بعدی این سایت دوباره مسدود خواهد بود تا اجازه دهید.');
+    } catch {
+      setSitePermissionsMessage('لغو مجوز ناموفق بود.');
+    }
+  }
+
+  async function resetSitePermissions() {
+    if (!window.confirm('تمام مجوزهای ذخیره‌شده سایت‌ها در پروفایل فعلی لغو شوند؟')) return;
+    try {
+      const reset = await window.cafeBrowser?.resetSitePermissions?.();
+      if (reset) {
+        setSitePermissions([]);
+        setSitePermissionsMessage('تمام مجوزهای ذخیره‌شده این پروفایل لغو شدند.');
+      } else setSitePermissionsMessage('لغو همه مجوزها ناموفق بود.');
+    } catch {
+      setSitePermissionsMessage('لغو همه مجوزها ناموفق بود.');
+    }
+  }
+
   async function clearSiteData() {
     if (!window.confirm('کوکی‌ها، نشست‌ها، حافظه سایت‌ها، کش و اطلاعات فرم مرورگر و پروفایل فعال پاک شوند؟ ممکن است از وب‌سایت‌ها خارج شوید.')) return;
     if (!window.cafeBrowser?.clearSiteData) {
@@ -1001,7 +1054,10 @@ export default function App() {
   }
 
   useEffect(() => {
-    if (section === 'settings') void refreshDiagnostics();
+    if (section === 'settings') {
+      void refreshDiagnostics();
+      void refreshSitePermissions();
+    }
   }, [section]);
 
   const unreadCount = notices.filter(n => !n.read).length;
@@ -1491,6 +1547,23 @@ export default function App() {
             <div className="manage-group-head"><div className="group-icon"><ShieldCheck size={18}/></div><b>گزارش خطاهای مرورگر</b><span>{diagnosticsLoading ? 'در حال خواندن…' : diagnostics ? diagnostics.split('\n').length + ' رویداد' : 'بدون گزارش'}</span></div>
             {diagnosticsMessage && <p style={{padding:'8px 14px'}}>{diagnosticsMessage}</p>}
             <pre dir="ltr" style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',maxHeight:420,overflowY:'auto',margin:0,padding:14,fontSize:12,background:'var(--surface-muted, #f4f6f8)',borderRadius:8}}>{diagnostics || (diagnosticsLoading ? 'در حال دریافت گزارش‌ها…' : 'گزارشی ثبت نشده است.')}</pre>
+          </section>
+          <section className="manage-group site-permissions-panel">
+            <div className="manage-group-head"><div className="group-icon"><ShieldCheck size={18}/></div><b>مجوزهای وب‌سایت‌ها</b><span>{sitePermissions.length.toLocaleString('fa-IR')} دسترسی فعال</span></div>
+            <div className="site-permissions-toolbar">
+              <p>فقط مجوزهایی نمایش داده می‌شوند که قبلاً برای همین پروفایل تأیید کرده‌اید. موارد ناشناس و همه درخواست‌های حالت ناشناس به‌صورت پیش‌فرض مسدود هستند.</p>
+              <div className="heading-actions">
+                <button className="outline-btn" onClick={() => void refreshSitePermissions()} disabled={sitePermissionsLoading}><RotateCw size={15}/> تازه‌سازی</button>
+                <button className="outline-btn" onClick={() => void resetSitePermissions()} disabled={!sitePermissions.length}><ShieldCheck size={15}/> لغو همه مجوزها</button>
+              </div>
+            </div>
+            {sitePermissionsMessage && <p className="site-permissions-message" role="status">{sitePermissionsMessage}</p>}
+            <div className="site-permission-list">
+              {sitePermissionsLoading ? <p className="site-permission-empty">در حال دریافت مجوزها…</p> : sitePermissions.length ? sitePermissions.map(item => <article className="site-permission-row" key={item.origin+'|'+item.permission}>
+                <div className="site-permission-info"><b dir="ltr">{item.origin}</b><small>{item.label}</small></div>
+                <button className="outline-btn danger-outline" onClick={() => void revokeSitePermission(item.origin,item.permission)}><X size={14}/> لغو دسترسی</button>
+              </article>) : <p className="site-permission-empty">هیچ مجوز ذخیره‌شده‌ای برای این پروفایل وجود ندارد.</p>}
+            </div>
           </section>
           <section className="manage-group">
             <div className="manage-group-head"><div className="group-icon"><ShieldCheck size={18}/></div><b>حریم خصوصی و داده‌های وب</b></div>
