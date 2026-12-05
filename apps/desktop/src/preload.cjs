@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('cafeBrowser', Object.freeze({
   installUpdate: () => ipcRenderer.invoke('browser:update-install'),
   clearSiteData: () => ipcRenderer.invoke('browser:site-data-clear'),
   listSitePermissions: () => ipcRenderer.invoke('browser:site-permissions-list'),
+  getSitePermissionPolicy: () => ipcRenderer.invoke('browser:site-permission-policy-read'),
+  setSitePermissionPolicy: policy => ipcRenderer.invoke('browser:site-permission-policy-write', policy),
   revokeSitePermission: (origin, permission) => ipcRenderer.invoke('browser:site-permission-revoke', String(origin), String(permission)),
   resetSitePermissions: () => ipcRenderer.invoke('browser:site-permissions-reset'),
   readDiagnostics: () => ipcRenderer.invoke('browser:diagnostics-read'),
