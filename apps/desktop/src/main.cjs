@@ -489,6 +489,64 @@ ipcMain.handle('browser:scanner-open', event => {
     }
   });
 });
+ipcMain.handle('browser:site-permissions-list', event => {
+  if (!trustedUi(event)) return [];
+  const profilePermissions = readPermissionStore()?.[activeProfileId];
+  if (!profilePermissions || typeof profilePermissions !== 'object' || Array.isArray(profilePermissions)) return [];
+  const result = [];
+  for (const [origin, grants] of Object.entries(profilePermissions)) {
+    let normalizedOrigin = '';
+    try {
+      const parsed = new URL(origin);
+      if (parsed.protocol !== 'https:' || parsed.origin !== origin) continue;
+      normalizedOrigin = parsed.origin;
+    } catch { continue; }
+    if (!grants || typeof grants !== 'object' || Array.isArray(grants)) continue;
+    for (const [permission, allowed] of Object.entries(grants)) {
+      if (allowed === true && Object.prototype.hasOwnProperty.call(permissionLabels, permission)) {
+        result.push({ origin: normalizedOrigin, permission, label: permissionLabels[permission] });
+      }
+    }
+  }
+  return result.sort((a, b) => a.origin.localeCompare(b.origin) || a.label.localeCompare(b.label));
+});
+ipcMain.handle('browser:site-permission-revoke', (event, origin, permission) => {
+  if (!trustedUi(event)) return false;
+  if (typeof origin !== 'string' || origin.length > 2048 || typeof permission !== 'string' ||
+      !Object.prototype.hasOwnProperty.call(permissionLabels, permission)) return false;
+  try {
+    const parsed = new URL(origin);
+    if (parsed.protocol !== 'https:' || parsed.origin !== origin) return false;
+    const store = readPermissionStore();
+    const profilePermissions = store[activeProfileId];
+    if (!profilePermissions || typeof profilePermissions !== 'object') return true;
+    if (profilePermissions[origin] && typeof profilePermissions[origin] === 'object') {
+      delete profilePermissions[origin][permission];
+      if (!Object.keys(profilePermissions[origin]).length) delete profilePermissions[origin];
+    }
+    writePermissionStore(store);
+    permissionPrompts.delete(activeProfileId + '|' + origin + '|' + permission);
+    logDiagnostic('site-permission-revoked', origin + ' ' + permission);
+    return true;
+  } catch (error) {
+    logDiagnostic('site-permission-revoke-failed', error instanceof Error ? error.message : String(error));
+    return false;
+  }
+});
+ipcMain.handle('browser:site-permissions-reset', event => {
+  if (!trustedUi(event)) return false;
+  try {
+    const store = readPermissionStore();
+    delete store[activeProfileId];
+    writePermissionStore(store);
+    for (const key of permissionPrompts.keys()) if (key.startsWith(activeProfileId + '|')) permissionPrompts.delete(key);
+    logDiagnostic('site-permissions-reset', 'all saved permissions revoked for active profile');
+    return true;
+  } catch (error) {
+    logDiagnostic('site-permissions-reset-failed', error instanceof Error ? error.message : String(error));
+    return false;
+  }
+});
 ipcMain.handle('browser:site-data-clear', async event => {
   if (!trustedUi(event)) return false;
   try {
