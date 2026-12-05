@@ -18,6 +18,8 @@ type BookmarkGroup = { id: string; title: string; icon: string; items: BookmarkI
 type Notice = { id: string; title: string; body: string; category: string; date: string; read: boolean; priority: 'normal' | 'high'; remindAt?: string; notified?: boolean };
 type HistoryEntry = { id: string; url: string; title: string; visitedAt: string };
 type SitePermission = { origin: string; permission: string; label: string };
+type SitePermissionPolicy = { defaultPolicy: 'ask' | 'block'; blockedPermissions: string[] };
+const SITE_PERMISSION_OPTIONS = [{ key: 'notifications', label: 'اعلان‌ها' }, { key: 'geolocation', label: 'موقعیت مکانی' }, { key: 'media', label: 'دوربین و میکروفون (مجوز مشترک)' }, { key: 'clipboard-read', label: 'خواندن کلیپ‌بورد' }, { key: 'clipboard-sanitized-write', label: 'نوشتن در کلیپ‌بورد' }, { key: 'midi', label: 'دسترسی MIDI' }] as const;
 type DownloadEntry = { id: string; url: string; filename: string; state: 'progressing' | 'paused' | 'completed' | 'interrupted' | 'cancelled'; receivedBytes: number; totalBytes: number; speedBps?: number; remainingSeconds?: number | null; savePath?: string; startedAt: string };
 type Customer = { id: string; name: string; phone: string; notes: string; createdAt: string };
 type ServiceOrder = { id: string; customerId: string; service: string; amount: number; status: 'new' | 'in-progress' | 'done' | 'cancelled'; createdAt: string };
@@ -34,6 +36,8 @@ declare global {
       installUpdate?: () => Promise<boolean>;
       clearSiteData?: () => Promise<boolean>;
       listSitePermissions?: () => Promise<SitePermission[]>;
+      getSitePermissionPolicy?: () => Promise<SitePermissionPolicy>;
+      setSitePermissionPolicy?: (policy: SitePermissionPolicy) => Promise<SitePermissionPolicy | false>;
       revokeSitePermission?: (origin: string, permission: string) => Promise<boolean>;
       resetSitePermissions?: () => Promise<boolean>;
       readDiagnostics?: () => Promise<string>;
@@ -296,6 +300,8 @@ export default function App() {
   const [sitePermissions, setSitePermissions] = useState<SitePermission[]>([]);
   const [sitePermissionsLoading, setSitePermissionsLoading] = useState(false);
   const [sitePermissionsMessage, setSitePermissionsMessage] = useState('');
+  const [sitePermissionPolicy, setSitePermissionPolicy] = useState<SitePermissionPolicy>({ defaultPolicy: 'ask', blockedPermissions: [] });
+  const [sitePermissionPolicySaving, setSitePermissionPolicySaving] = useState(false);
   const [backupMessage, setBackupMessage] = useState('');
   const [updateState, setUpdateState] = useState<{status:string;version:string;currentVersion:string;supported:boolean;message:string;percent:number}>({status:'idle',version:'',currentVersion:'',supported:false,message:'برای بررسی نسخه جدید اقدام کنید.',percent:0});
   const [tabs, setTabs] = useState<Tab[]>(readStoredTabs);
@@ -935,6 +941,24 @@ export default function App() {
     }
   }
 
+  async function refreshSitePermissionPolicy() {
+    if (!window.cafeBrowser?.getSitePermissionPolicy) return;
+    try {
+      const policy = await window.cafeBrowser.getSitePermissionPolicy();
+      if (policy && (policy.defaultPolicy === 'ask' || policy.defaultPolicy === 'block') && Array.isArray(policy.blockedPermissions)) setSitePermissionPolicy({ defaultPolicy: policy.defaultPolicy, blockedPermissions: policy.blockedPermissions.filter(key => SITE_PERMISSION_OPTIONS.some(option => option.key === key)) });
+    } catch { setSitePermissionsMessage('خواندن سیاست امنیتی مجوزها ناموفق بود.'); }
+  }
+  async function saveSitePermissionPolicy(nextPolicy: SitePermissionPolicy) {
+    setSitePermissionPolicySaving(true);
+    try {
+      const saved = await window.cafeBrowser?.setSitePermissionPolicy?.(nextPolicy);
+      if (!saved) { setSitePermissionsMessage('ذخیره سیاست امنیتی ناموفق بود.'); return; }
+      setSitePermissionPolicy(saved);
+      setSitePermissionsMessage('سیاست امنیتی این پروفایل ذخیره و برای درخواست‌های بعدی اعمال شد.');
+    } catch { setSitePermissionsMessage('ذخیره سیاست امنیتی ناموفق بود.'); }
+    finally { setSitePermissionPolicySaving(false); }
+  }
+
   async function refreshSitePermissions() {
     if (!window.cafeBrowser?.listSitePermissions) {
       setSitePermissionsMessage('مدیریت مجوزهای سایت در این محیط در دسترس نیست.');
@@ -1057,6 +1081,7 @@ export default function App() {
     if (section === 'settings') {
       void refreshDiagnostics();
       void refreshSitePermissions();
+      void refreshSitePermissionPolicy();
     }
   }, [section]);
 
@@ -1548,6 +1573,24 @@ export default function App() {
             {diagnosticsMessage && <p style={{padding:'8px 14px'}}>{diagnosticsMessage}</p>}
             <pre dir="ltr" style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',maxHeight:420,overflowY:'auto',margin:0,padding:14,fontSize:12,background:'var(--surface-muted, #f4f6f8)',borderRadius:8}}>{diagnostics || (diagnosticsLoading ? 'در حال دریافت گزارش‌ها…' : 'گزارشی ثبت نشده است.')}</pre>
           </section>
+                    <section className="manage-group site-policy-panel">
+            <div className="manage-group-head"><div className="group-icon"><ShieldCheck size={18}/></div><b>سیاست امنیتی مجوزها</b><span>ویژه پروفایل فعلی</span></div>
+            <div className="site-policy-body">
+              <p>رفتار پیش‌فرض درخواست‌های دسترسی سایت‌ها را تعیین کنید. حالت امن پیشنهادی «پرسیدن هنگام نیاز» است؛ در حالت مسدودسازی، حتی مجوزهای قبلی نیز تا زمان بازگشت به حالت پرسیدن قابل استفاده نیستند.</p>
+              <div className="site-policy-default"><label htmlFor="site-permission-default">سیاست عمومی</label>
+                <select id="site-permission-default" value={sitePermissionPolicy.defaultPolicy} disabled={sitePermissionPolicySaving} onChange={e => void saveSitePermissionPolicy({ ...sitePermissionPolicy, defaultPolicy: e.target.value as 'ask' | 'block' })}>
+                  <option value="ask">پرسیدن هنگام نیاز (پیش‌فرض)</option><option value="block">مسدودسازی همه مجوزها</option>
+                </select>
+              </div>
+              <div className="site-policy-options"><b>مسدودسازی مجوزهای مشخص</b>
+                {SITE_PERMISSION_OPTIONS.map(option => <label key={option.key}><input type="checkbox" checked={sitePermissionPolicy.blockedPermissions.includes(option.key)} disabled={sitePermissionPolicySaving || sitePermissionPolicy.defaultPolicy === 'block'} onChange={e => {
+                  const blockedPermissions = e.target.checked ? [...sitePermissionPolicy.blockedPermissions, option.key] : sitePermissionPolicy.blockedPermissions.filter(key => key !== option.key);
+                  void saveSitePermissionPolicy({ ...sitePermissionPolicy, blockedPermissions });
+                }}/><span>{option.label}</span></label>)}
+              </div>
+              {sitePermissionPolicy.defaultPolicy === 'block' && <small className="site-policy-note">سیاست عمومی همه موارد را مسدود کرده است؛ فهرست مجوزهای اختصاصی پس از بازگشت به حالت پرسیدن دوباره قابل تنظیم خواهد بود.</small>}
+            </div>
+          </section>
           <section className="manage-group site-permissions-panel">
             <div className="manage-group-head"><div className="group-icon"><ShieldCheck size={18}/></div><b>مجوزهای وب‌سایت‌ها</b><span>{sitePermissions.length.toLocaleString('fa-IR')} دسترسی فعال</span></div>
             <div className="site-permissions-toolbar">
@@ -1586,7 +1629,7 @@ export default function App() {
           <div className="page-heading"><div><span className="eyebrow-dark">سوابق مرور وب</span><h1>تاریخچه بازدیدها</h1><p>سوابق همین پروفایل؛ حذف موارد از این بخش در نسخه پشتیبان رمزنگاری‌شده نیز اعمال می‌شود.</p></div><button className="outline-btn" onClick={() => { if (confirm('تمام تاریخچه بازدیدها پاک شود؟')) { setHistory([]); setSelectedHistoryIds([]); } }}><Trash2 size={16}/> پاک‌سازی تاریخچه</button></div>
           <div className="manage-search"><Search/><input value={historySearch} onChange={e => setHistorySearch(e.target.value)} placeholder="جستجو در عنوان یا نشانی..."/><span>{filteredHistory.length} بازدید</span></div>
           <div className="history-bulk-actions">
-            <label><input type="checkbox" checked={filteredHistory.length > 0 && filteredHistory.every(item => selectedHistoryIds.includes(item.id))} onChange={e => setSelectedHistoryIds(e.target.checked ? Array.from(new Set([...selectedHistoryIds, ...filteredHistory.map(item => item.id)])) : selectedHistoryIds.filter(id => !filteredHistory.some(item => item.id === id))}/> انتخاب موارد نمایش‌داده‌شده</label>
+            <label><input type="checkbox" checked={filteredHistory.length > 0 && filteredHistory.every(item => selectedHistoryIds.includes(item.id))} onChange={e => setSelectedHistoryIds(e.target.checked ? Array.from(new Set([...selectedHistoryIds, ...filteredHistory.map(item => item.id)])) : selectedHistoryIds.filter(id => !filteredHistory.some(item => item.id === id)))}/> انتخاب موارد نمایش‌داده‌شده</label>
             <span>{selectedHistoryCount.toLocaleString('fa-IR')} مورد انتخاب‌شده</span>
             <button className="outline-btn" disabled={selectedHistoryCount === 0} onClick={() => { setHistory(old => old.filter(item => !selectedHistoryIds.includes(item.id))); setSelectedHistoryIds([]); }}><Trash2 size={14}/> حذف انتخاب‌شده‌ها</button>
           </div>
